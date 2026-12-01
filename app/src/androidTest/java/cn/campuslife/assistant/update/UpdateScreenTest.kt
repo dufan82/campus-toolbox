@@ -169,6 +169,8 @@ class UpdateScreenTest {
         assertTrue("Update UI did not settle", check())
     }
     private fun isolated(info: UpdatePackage?, block: () -> Unit) {
+        // These screen fixtures exercise cached display, not the separately tested startup request.
+        UpdateRuntime.startup.check({ UpdateCheck() }, { UpdateCheck() })
         val prefs = context.getSharedPreferences("updates-v1", 0)
         val original = prefs.all
         try {

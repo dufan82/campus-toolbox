@@ -30,11 +30,9 @@ class UpdateRulesTest {
         listOf(info.copy(versionCode = 0), info.copy(size = 0), info.copy(size = 600L * 1024 * 1024), info.copy(sha256 = "ab"), info.copy(assetName = "../a.apk"), info.copy(tag = "../main"), info.copy(versionName = "bad\nname"), info.copy(releaseId = 0)).forEach { assertFalse(UpdateRules.valid(it)) }
     }
 
-    @Test fun automaticCacheManualDebounceAndServerBackoffHaveSeparateRules() {
+    @Test fun freshStartupIgnoresPreviousAttemptButManualDebounceAndServerBackoffRemain() {
         val now = 200_000_000L
-        assertFalse(UpdateRules.shouldCheck(now, now - 60_000, 0, false))
-        assertFalse(UpdateRules.shouldCheck(now, now - 15 * 60_000 + 1, 0, false))
-        assertTrue(UpdateRules.shouldCheck(now, now - 15 * 60_000, 0, false))
+        assertTrue(UpdateRules.shouldCheck(now, now - 1000, 0, false))
         assertFalse(UpdateRules.shouldCheck(now, 0, now + 86_400_000, false))
         assertTrue(UpdateRules.shouldCheck(now, now - 60_001, 0, true))
         assertFalse(UpdateRules.shouldCheck(now, now - 1000, 0, true))

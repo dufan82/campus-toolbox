@@ -37,7 +37,6 @@ class MainActivity : Activity() {
     }
     private var layoutTicket=0
     private var updateTicket=0
-    private var updateStarted=false
     private var availableUpdate: UpdatePackage?=null
     private var nextLesson: HomeLesson?=null
     private var nextLessonData: cn.campuslife.assistant.schedule.ScheduleData?=null
@@ -106,7 +105,7 @@ class MainActivity : Activity() {
         root.addView(Ui.bottomNavigation(this,"home"))
         renderTools()
         // After the first layout; all network and preference reads stay off the UI thread.
-        root.post { if (!isDestroyed) { loadPoem();updateStarted=true;checkUpdate() } }
+        root.post { if (!isDestroyed) loadPoem() }
     }
     private var dailyWarmPosted=false
     override fun onStart() {
@@ -126,7 +125,7 @@ class MainActivity : Activity() {
         if(::toolsBody.isInitialized) {
             syncPrefs.registerOnSharedPreferenceChangeListener(syncListener)
             reloadLayout();loadNextLesson();DailySchoolSync.onForeground(this)
-            if(updateStarted) checkUpdate()
+            checkUpdate()
         }
     }
     override fun onPause() {
@@ -140,7 +139,10 @@ class MainActivity : Activity() {
         val reference=WeakReference(this)
         val app=applicationContext
         UpdateRuntime.worker.execute {
-            val result=runCatching { UpdateRepository(app).check(false) }
+            val result=runCatching {
+                val repository=UpdateRepository(app)
+                UpdateRuntime.startup.check({ repository.check(manual=false) },repository::savedResult)
+            }
             Handler(Looper.getMainLooper()).post {
                 reference.get()?.takeIf { !it.isDestroyed && it.updateTicket==ticket }?.let { activity ->
                     val update=result.getOrNull()?.takeIf { it.offer }?.update
@@ -245,10 +247,10 @@ class MainActivity : Activity() {
                     background=RippleDrawable(ColorStateList.valueOf(0x18172b49),Ui.shape(context,Color.WHITE,14,Ui.line),null)
                     setOnClickListener { ToolNavigation.open(this@MainActivity,id) }
                 }
-                val badge=ImageView(this).apply { setImageDrawable(ToolGlyph(context,if(id=="planner") "clock" else tool.glyph,Ui.ink));setPadding(Ui.dp(context,7),Ui.dp(context,7),Ui.dp(context,7),Ui.dp(context,7));background=Ui.shape(context,when(id) { "map"->Ui.tealTint;"watermark"->Ui.orangeTint;else->Ui.pale },11);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                val badge=ImageView(this).apply { setImageDrawable(ToolGlyph(context,tool.glyph,Ui.ink));setPadding(Ui.dp(context,7),Ui.dp(context,7),Ui.dp(context,7),Ui.dp(context,7));background=Ui.shape(context,when(id) { "map"->Ui.tealTint;"watermark"->Ui.orangeTint;else->Ui.pale },11);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                 tile.addView(badge,LinearLayout.LayoutParams(Ui.dp(this,35),Ui.dp(this,35)).apply { marginEnd=Ui.dp(this@MainActivity,9) })
-                val title=when(id) { "schedule"->"课程表";"planner"->"倒数日";else->tool.title }
-                val subtitle=when(id) { "map"->"搜楼栋、找位置";"schedule"->"查看本周安排";"watermark"->"选照片，加水印";"planner"->"记住重要日期";else->tool.subtitle }
+                val title=when(id) { "schedule"->"课程表";else->tool.title }
+                val subtitle=when(id) { "map"->"搜楼栋、找位置";"schedule"->"查看本周安排";"watermark"->"选照片，加水印";else->tool.subtitle }
                 drag.bind(tile,id)
                 val labels=Ui.column(this);labels.addView(Ui.text(this,title,15f,bold=true));labels.addView(Ui.space(this,5));labels.addView(Ui.text(this,subtitle,11f,Ui.muted))
                 tile.addView(labels,LinearLayout.LayoutParams(0,-2,1f))

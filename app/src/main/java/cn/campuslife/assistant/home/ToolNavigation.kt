@@ -5,7 +5,7 @@ import android.content.Intent
 import cn.campuslife.assistant.ui.WatermarkActivity
 import cn.campuslife.assistant.map.CampusMapActivity
 import cn.campuslife.assistant.schedule.ScheduleActivity
-import cn.campuslife.assistant.planner.PlannerActivity
+import cn.campuslife.assistant.journal.SuccessJournalActivity
 
 object ToolNavigation {
     fun open(activity: Activity,id: String) {
@@ -13,7 +13,7 @@ object ToolNavigation {
             "map"->CampusMapActivity::class.java
             "watermark"->WatermarkActivity::class.java
             "schedule"->ScheduleActivity::class.java
-            "planner"->PlannerActivity::class.java
+            "planner"->SuccessJournalActivity::class.java
             "story"->cn.campuslife.assistant.story.StoryActivity::class.java
             "daily60"->cn.campuslife.assistant.daily.Daily60Activity::class.java
             else->return

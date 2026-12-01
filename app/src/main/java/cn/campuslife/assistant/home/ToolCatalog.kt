@@ -7,7 +7,7 @@ object ToolCatalog {
         ToolboxTool("map","校园地图","平潭校区 · 搜楼栋","map"),
         ToolboxTool("schedule","课程表","本周安排与今日课程","calendar"),
         ToolboxTool("watermark","照片水印","单张制作 · 高清另存","image"),
-        ToolboxTool("planner","倒数日","记录重要日期与纪念日","clock"),
+        ToolboxTool("planner","成功日记","记下今天做成的小事","journal"),
         ToolboxTool("story","随记","生活故事与个人随笔","book"),
         ToolboxTool("daily60","每日60秒","每日简报","news")
     )

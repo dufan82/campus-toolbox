@@ -16,21 +16,26 @@ class UpdateCacheTest {
         override fun getResponseCode() = code
     }
 
-    @Test fun noReleaseIsCachedAndManualRequestsAreDebouncedWithoutClaimingLatest() {
+    @Test fun automaticChecksOncePerStartupAndNewProcessIgnoresPreviousAttempt() {
         val prefs = context.getSharedPreferences("update-cache-test", 0)
         prefs.edit().clear().commit()
         var now = 200_000_000L; var requests = 0
         val repo = UpdateRepository(prefs, GitHubReleaseClient { requests++; Response(it, 404) }, cnb = null) { now }
-        assertEquals("暂未发布正式版本", repo.check(false).message)
-        repo.check(false); repo.check(true)
-        assertEquals(1, requests)
-        now += 60_001; repo.check(true)
-        assertEquals(2, requests)
-        now += UpdateRules.AUTO_CHECK_INTERVAL - 1; repo.check(false)
-        assertEquals(2, requests)
-        now += 1; repo.check(false)
-        assertEquals(3, requests)
-        prefs.edit().clear().commit()
+        fun home(gate: StartupUpdateCheck) = gate.check({ repo.check(manual = false) }, repo::savedResult)
+        try {
+            val first = StartupUpdateCheck()
+            assertEquals("暂未发布正式版本", home(first).message)
+            repo.check(true)
+            assertEquals(1, requests)
+            now += 60_001; repo.check(true)
+            assertEquals(2, requests)
+            now += 86_400_000; home(first)
+            assertEquals("Returning even after a day makes no automatic request", 2, requests)
+            home(StartupUpdateCheck())
+            now += 1000
+            home(StartupUpdateCheck())
+            assertEquals("A new process checks even if it starts a second later", 4, requests)
+        } finally { prefs.edit().clear().commit() }
     }
 
     @Test fun failedRequestsBackOffAndManualCheckCannotBypassServerLimit() {
@@ -103,7 +108,8 @@ class UpdateCacheTest {
             assertTrue("A verified domestic update must be offered before querying GitHub",repo.check(false).offer)
             assertEquals(0,githubRequests); assertEquals(1,domesticRequests)
             assertEquals(info,repo.cached())
-            repo.ignore(info); assertFalse(repo.check(false).offer)
+            repo.ignore(info); assertFalse(repo.savedResult().offer)
+            assertEquals(1,domesticRequests)
             now+=60_001; assertTrue(repo.check(true).offer)
             assertEquals(0,githubRequests); assertEquals(2,domesticRequests)
             assertEquals("domestic-validator",prefs.getString("cnb:campus-toolbox/campus-toolbox-etag",null))

@@ -17,7 +17,7 @@ class HomeLayoutTest {
         assertEquals(listOf("watermark","planner","map","schedule","story","daily60"),result.order)
         assertEquals(setOf("planner"),result.hidden)
         assertEquals(listOf("watermark","map","schedule","story","daily60"),result.visible())
-        assertEquals("倒数日",ToolCatalog.tools.single { it.id=="planner" }.title)
+        assertEquals("成功日记",ToolCatalog.tools.single { it.id=="planner" }.title)
     }
     @Test fun normalizationKeepsOrderAddsNewToolsAndRejectsExpressIds() {
         val result=HomeLayout(listOf("planner","pdd_code","map","planner","gone"),setOf("map","pdd_code" )).normalized()

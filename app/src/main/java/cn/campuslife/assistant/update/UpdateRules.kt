@@ -18,7 +18,6 @@ data class ApkIdentity(val packageName: String, val versionCode: Long, val minSd
 
 object UpdateRules {
     const val PACKAGE = "cn.campuslife.assistant"
-    const val AUTO_CHECK_INTERVAL = 15 * 60 * 1000L
     const val RETRY_DAY = 24 * 60 * 60 * 1000L
     fun valid(info: UpdatePackage): Boolean = info.versionCode in 1..2_100_000_000L &&
         info.versionName.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,39}")) &&
@@ -58,8 +57,7 @@ object UpdateRules {
 
     fun shouldCheck(now: Long, attempted: Long, retryAt: Long, manual: Boolean): Boolean {
         if (retryAt > now && retryAt - now <= 7 * RETRY_DAY) return false
-        if (attempted <= 0 || attempted > now) return true
-        return now - attempted >= if (manual) 60_000 else AUTO_CHECK_INTERVAL
+        return !manual || attempted <= 0 || attempted > now || now - attempted >= 60_000
     }
 
     // The installed certificate is the trust anchor, never a signer supplied by update.json.

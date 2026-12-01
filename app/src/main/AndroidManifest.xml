@@ -52,6 +52,7 @@
         </receiver>
         <activity android:name=".schedule.ScheduleTransferActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".planner.PlannerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".journal.SuccessJournalActivity" android:exported="false" />
         <activity android:name=".express.ExpressActivity" android:exported="false" />
         <activity android:name=".map.CampusMapActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".reminder.PlannerReminderReceiver" android:exported="false" />

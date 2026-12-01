@@ -64,7 +64,10 @@ class UpdateActivity : Activity() {
 
     private fun check(manual: Boolean) {
         val repository = session.repository; val downloads = session.downloads
-        session.work.submit("正在检查更新…", { repository.check(manual) to downloads.state() }, { result ->
+        session.work.submit("正在检查更新…", {
+            val result = if (manual) repository.check(manual = true) else repository.savedResult()
+            result to downloads.state()
+        }, { result ->
             result.onSuccess { (check, state) ->
                 session.download = state
                 session.info = if (state.phase in active + UpdatePhase.READY) state.info else check.update

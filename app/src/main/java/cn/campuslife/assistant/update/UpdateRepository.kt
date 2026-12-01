@@ -13,13 +13,13 @@ class UpdateRepository(private val prefs: SharedPreferences, private val client:
     private val now: () -> Long = System::currentTimeMillis) {
     constructor(context: Context) : this(context.applicationContext.getSharedPreferences("updates-v1", Context.MODE_PRIVATE))
 
-    /** Run on the update worker, never the main thread. */
+    /** A manual request or the first automatic check of this process; never on the main thread. */
     fun check(manual: Boolean): UpdateCheck = synchronized(lock) {
         val time = now()
         val cached = cached()
         val cnbEnabled = UpdateRules.cnbRepository(BuildConfig.CNB_REPOSITORY)
         if (!UpdateRules.shouldCheck(time, prefs.getLong("attempt", 0), if (cnbEnabled) 0 else prefs.getLong("retry", 0), manual)) {
-            return@synchronized describe(cached, manual, prefs.getString("message", "稍后可重新检查") ?: "稍后可重新检查")
+            return@synchronized describeSaved(cached, manual)
         }
         save(prefs.edit().putLong("attempt", time))
         try {
@@ -55,6 +55,9 @@ class UpdateRepository(private val prefs: SharedPreferences, private val client:
             describe(cached, manual, "检查失败，请稍后重试；其他功能可正常使用")
         }
     }
+    internal fun savedResult(): UpdateCheck = synchronized(lock) { describeSaved(cached(), manual = false) }
+    private fun describeSaved(info: UpdatePackage?, manual: Boolean): UpdateCheck =
+        describe(info, manual, prefs.getString("message", null) ?: "稍后可重新检查")
     fun cached(): UpdatePackage? = runCatching { prefs.getString("info", null)?.let(UpdateJson::cached) }.getOrNull()
     private fun cacheKey(source: UpdateSource) = if (source == UpdateSource.CNB) "cnb:${BuildConfig.CNB_REPOSITORY}" else "github"
     private fun sourceCache(source: UpdateSource): ReleaseCache {
@@ -78,4 +81,17 @@ class UpdateRepository(private val prefs: SharedPreferences, private val client:
 
 internal object UpdateRuntime {
     val worker = Executors.newSingleThreadExecutor { Thread(it, "app-updates").apply { isDaemon = true } }
+    val startup = StartupUpdateCheck()
+}
+
+/** New Activity instances share the same gate; a cold process starts with a fresh gate. */
+internal class StartupUpdateCheck {
+    private var started = false
+
+    @Synchronized
+    fun check(refresh: () -> UpdateCheck, readCache: () -> UpdateCheck): UpdateCheck {
+        if (started) return readCache()
+        started = true
+        return refresh()
+    }
 }
