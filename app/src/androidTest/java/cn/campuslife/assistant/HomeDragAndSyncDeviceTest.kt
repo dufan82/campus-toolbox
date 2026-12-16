@@ -31,18 +31,18 @@ class HomeDragAndSyncDeviceTest {
 
     @Test fun longPressAndDragOnHomeReordersWithHiddenAndFixedToolsUnchanged() {
         val store=HomeLayoutStore(app);val saved=store.load()
-        val initial=HomeLayout.defaults().hide("daily60",true)
+        val initial=HomeLayout.defaults().hide("sync",true)
         try {
             store.save(initial)
             ActivityScenario.launch(MainActivity::class.java).use { screen ->
-                val source=point(screen,"open_campus_map")
-                val dest=point(screen,"home_tool_schedule")
+                val source=point(screen,"home_tool_daily60")
+                val dest=point(screen,"home_tool_watermark")
                 drag(source,dest)
-                waitFor("persisted move") { store.load().order.take(2)==listOf("schedule","map") }
+                waitFor("persisted move") { store.load().order.take(2)==listOf("watermark","daily60") }
                 screen.recreate()
-                val map=point(screen,"open_campus_map")
-                val schedule=point(screen,"home_tool_schedule")
-                assertTrue(map.centerX()>schedule.centerX())
+                val news=point(screen,"home_tool_daily60")
+                val photo=point(screen,"home_tool_watermark")
+                assertTrue(news.centerX()>photo.centerX())
                 assertEquals(initial.hidden,store.load().hidden)
                 screen.onActivity { a ->
                     listOf("pdd_packages","pdd_code","douyin_orders").forEach { id ->
@@ -59,12 +59,12 @@ class HomeDragAndSyncDeviceTest {
     @Test fun managementCardsCanAlsoBeDragged() {
         val store=HomeLayoutStore(app);val saved=store.load()
         try {
-            store.save(HomeLayout.defaults().hide("map",true))
+            store.save(HomeLayout.defaults().hide("planner",true))
             val intent=android.content.Intent(app,ToolManagementActivity::class.java).putExtra("manage",true)
             ActivityScenario.launch<ToolManagementActivity>(intent).use { screen ->
-                drag(point(screen,"tool_drag_map"),point(screen,"tool_drag_schedule"),onTitle=true)
-                waitFor("management drag saved") { store.load().order.take(2)==listOf("schedule","map") }
-                assertEquals(setOf("map"),store.load().hidden)
+                drag(point(screen,"tool_drag_daily60"),point(screen,"tool_drag_watermark"),onTitle=true)
+                waitFor("management drag saved") { store.load().order.take(2)==listOf("watermark","daily60") }
+                assertEquals(setOf("map","schedule","planner"),store.load().hidden)
             }
         } finally { store.save(saved) }
     }

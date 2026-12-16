@@ -23,7 +23,7 @@ class SchoolUpdateReviewTest {
         val pending=SchoolUpdateReview.summary(p,date,false)
         assertTrue(pending.contains("C4D三维设计 · 待更新"))
         assertTrue(pending.contains("教室：文科楼303 → 文科楼205"))
-        assertTrue(pending.contains("周五 · 第7–10节"))
+        assertTrue(pending.contains("周五 · 第5–8节"))
         assertFalse(pending.contains("已更新"));assertFalse(pending.contains("202501"))
         val saved=SchoolUpdateReview.summary(p,date,true)
         assertTrue(saved.contains("C4D三维设计 · 已更新"))
@@ -67,7 +67,7 @@ class SchoolUpdateReviewTest {
         val p=SchoolUpdateReview.plan(ScheduleSnapshot(data,SchoolRegistry(managed=data.courses.associateBy {it.id})),remote,date).preview.plan
         val text=SchoolUpdateReview.summary(p,date,false)
         assertTrue(text.contains("原安排："));assertTrue(text.contains("新安排："))
-        assertTrue(text.contains("周五 · 第7–10节 · 文科楼303"))
-        assertTrue(text.contains("周五 · 第7–10节 · 205"))
+        assertTrue(text.contains("周五 · 第5–8节 · 文科楼303"))
+        assertTrue(text.contains("周五 · 第5–8节 · 205"))
     }
 }

@@ -198,7 +198,7 @@ class UpdateActivity : Activity() {
         prompt = UpdatePrompts.show(this, info, {
             val repository = session.repository
             session.work.submit("正在保存选择…", { repository.ignore(info) }, { result ->
-                session.message = if (result.isSuccess) "已暂缓此版本，可随时手动检查" else "选择未能保存，请稍后再试"
+                session.message = if (result.isSuccess) "已忽略此版本，可随时手动检查" else "选择未能保存，请稍后再试"
                 render()
             })
         }, { session.info = info; render() })
@@ -214,5 +214,6 @@ internal object UpdatePrompts {
     fun show(activity: Activity, info: UpdatePackage, later: () -> Unit, accept: () -> Unit): AlertDialog =
         AlertDialog.Builder(activity).setTitle("发现新版本")
             .setMessage("当前版本：${BuildConfig.VERSION_NAME}\n最新版本：${info.versionName}\n\n${info.notes.ifBlank { "此版本未填写更新说明" }}")
-            .setNegativeButton("稍后再说") { _, _ -> later() }.setPositiveButton("立即更新") { _, _ -> accept() }.show()
+            .setNegativeButton("暂不更新", null)
+            .setNeutralButton("不再提示此版本") { _, _ -> later() }.setPositiveButton("立即更新") { _, _ -> accept() }.show()
 }

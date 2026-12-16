@@ -11,7 +11,7 @@ object SchoolFutureMerge {
              protectedIds: Set<String> = emptySet()): SchoolFuturePlan {
         local.checked(); school.checked()
         require(local.semester != null && local.semester == school.semester) { "学期不一致，无法安全合并；请保留原课表核对。" }
-        require(local.periods == school.periods) { "本地与学校作息设置不同，无法安全合并。" }
+        require(local.periods.sameClockAs(school.periods)) { "本地与学校作息设置不同，无法安全合并。" }
         val old = local.courses.associateBy { it.id }
         // A protected ID may refer to a deleted or rescheduled imported course. Without its
         // original dated slots, importing even a different ID could silently recreate it.

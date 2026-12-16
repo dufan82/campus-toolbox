@@ -40,6 +40,8 @@ class ScheduleTransferActivity : Activity() {
         var checkHistory: SchoolCheckRecord? = null
         var authorization: String? = null
         var autoImportAttempted = false
+        var rejectedAuthorization: String? = null
+        var switching = false
         var clearingLogin = false
         var terms = emptyList<SchoolTerm>()
         var candidate: ScheduleData? = null
@@ -60,6 +62,10 @@ class ScheduleTransferActivity : Activity() {
     private var status: TextView? = null
     private var readButton: View? = null
     private var web: WebView? = null
+    private var committedPage: String? = null
+    private var fillConsent = false
+    private val autofill get() = getSystemService(android.view.autofill.AutofillManager::class.java)
+    private val loginPrefs by lazy { getSharedPreferences("school-login-guard", MODE_PRIVATE) }
     private var dialog: Dialog? = null
     private var back: android.window.OnBackInvokedCallback? = null
     private val loginHandler = Handler(Looper.getMainLooper())
@@ -105,7 +111,7 @@ class ScheduleTransferActivity : Activity() {
             session.work.submit("正在读取本地课表…", { Triple(store.load(), runCatching { store.previousImport() }.getOrNull(), DailySyncPreferences(applicationContext).read()) to SchoolCheckHistoryStore(applicationContext).read() }, { result ->
                 result.onSuccess { (loaded,history) -> session.data=loaded.first;session.previous=loaded.second;session.syncState=loaded.third;session.checkHistory=history }
                     .onFailure { session.notice = "本地课表读取失败，原文件已保留。请勿卸载应用，返回后重试。" }
-                render()
+                if (result.isSuccess && !session.backupMode && intent.getBooleanExtra("checkNow", false) && !isDestroyed) startSchoolCheck() else render()
             })
         }
     }
@@ -143,11 +149,13 @@ class ScheduleTransferActivity : Activity() {
     }
     private fun destroyWeb() {
         loginHandler.removeCallbacks(loginTick); probingLogin = false
+        web?.let { disableFill(it) }
         web?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); it.stopLoading(); it.webChromeClient = null; it.destroy() }
         web = null; readButton = null
     }
     private fun clearAuthorization() {
         session.authorization = null
+        session.rejectedAuthorization = null
         session.autoImportAttempted = false
     }
     private fun home() {
@@ -155,11 +163,14 @@ class ScheduleTransferActivity : Activity() {
         session.progress = ""; session.warnings = emptyList(); render()
         if (resumed && !session.backupMode) loginHandler.post(syncRefresh)
     }
-    private fun confirmClearWebLogin() {
-        dialog = AlertDialog.Builder(this).setTitle("清除学校登录状态？")
-            .setMessage("将清除本应用 WebView 的全部 Cookie 和网页存储，可能影响本应用其他网页的登录状态；不会删除本地课表或课表备份。学校服务器上的登录状态不一定同时退出。")
+    private fun confirmClearWebLogin(switch: Boolean = false) {
+        dialog = AlertDialog.Builder(this).setTitle(if (switch) "切换学生账号？" else "清除学校登录状态？")
+            .setMessage("将清除本应用 WebView 的全部 Cookie 和网页存储，可能影响本应用其他网页的登录状态；不会删除本地课表或课表备份。每日检查凭据一并清除。系统保存的密码需在密码管理器中删除。")
             .setNegativeButton("取消", null).setPositiveButton("清除并退出") { _, _ ->
-                runCatching { DailySchoolSync.forgetLogin(applicationContext) }
+                if (!loginPrefs.edit().putBoolean("verifyOwner", true).commit()) {
+                    Ui.toast(this, "无法保存换号保护状态，请稍后重试"); return@setPositiveButton
+                }
+                val cleared = runCatching { DailySchoolSync.forgetLogin(applicationContext) }.isSuccess
                 clearAuthorization()
                 val current = session
                 current.clearingLogin = true
@@ -169,12 +180,20 @@ class ScheduleTransferActivity : Activity() {
                 CookieManager.getInstance().removeAllCookies {
                     CookieManager.getInstance().flush()
                     current.clearingLogin = false
-                    current.notice = "已清除本应用网页 Cookie，并请求清除网页存储；下次请重新登录。"
+                    current.notice = if (cleared) "已清除本应用网页 Cookie，并请求清除网页存储。" else "每日检查凭据清除未确认，请重试退出。"
+                    if (switch && cleared) {
+                        current.stage = Stage.LOGIN
+                        current.switching = true
+                        current.autoImportAttempted = true
+                        current.notice = "请确认学校页面已切换账号，再点导入当前学期。"
+                    }
                     current.owner?.get()?.render()
                 }
             }.show()
     }
     private fun render() {
+        if (session.stage == Stage.LOGIN) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (session.stage == Stage.LOGIN && web != null && !session.work.busy) { updateStatus(); return }
         destroyWeb(); page.removeAllViews()
         page.addView(Ui.header(this, when (session.stage) {
@@ -202,6 +221,7 @@ class ScheduleTransferActivity : Activity() {
                 body.addView(Ui.space(this, 20))
                 showDailyOptions(body)
                 body.addView(Ui.space(this, 20))
+                body.addView(Ui.textButton(this, "切换学生账号") { confirmClearWebLogin(true) })
                 body.addView(Ui.textButton(this, "退出学校登录") { confirmClearWebLogin() })
             }
             Stage.BACKUP -> {
@@ -225,7 +245,7 @@ class ScheduleTransferActivity : Activity() {
             val home=session.stage==Stage.HOME
             if(!home)footer.addView(Ui.text(this,"尚未更新，确认后保存到本机",13f,Ui.muted))
             footer.addView(Ui.button(this,if(home)"检查课表更新" else "更新这${session.checkPreview!!.plan.changes.total}门课",true) {
-                if(home){session.notice="";session.stage=Stage.LOGIN;render()}else previewFuture()
+                if(home) startSchoolCheck() else previewFuture()
             }.apply {tag=if(home)"school_check_start" else "schedule.apply.changes";isEnabled=ready},LinearLayout.LayoutParams(-1,-2))
             page.addView(footer,LinearLayout.LayoutParams(-1,-2))
         }
@@ -237,10 +257,65 @@ class ScheduleTransferActivity : Activity() {
         }
         readButton?.isEnabled = !session.work.busy && !probingLogin
     }
+    private fun startSchoolCheck() {
+        session.notice = ""
+        session.stage = Stage.LOGIN
+        session.switching = loginPrefs.getBoolean("verifyOwner", false)
+        if (session.switching) {
+            session.autoImportAttempted = true
+            session.notice = "请确认当前学生账号，再点导入当前学期。"
+        }
+        if (session.switching || session.syncState?.enabled != true) {
+            render()
+            return
+        }
+        val app = applicationContext
+        val semester = session.data?.semester
+        session.work.submit("检查已授权会话…", {
+            synchronized(DailySchoolSync.lock) {
+                val state = DailySyncPreferences(app).read()
+                if (!state.enabled || state.result == SyncResult.NEEDS_LOGIN) null
+                else SchoolSyncVault(app).read()?.takeIf { it.semester == semester }?.authorization
+            }
+        }, { result ->
+            val auth = result.getOrNull()
+            if (auth == null) render() else acceptLogin(auth, false)
+        })
+    }
+
+    private fun disableFill(view: WebView) {
+        committedPage = null
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        if (fillConsent) runCatching { autofill?.cancel() }
+        fillConsent = false
+    }
+
+    private fun requestSchoolFill(view: WebView) {
+        if (!SchoolLoginSafety.trusted(committedPage) || !SchoolLoginSafety.trusted(view.url)) {
+            Ui.toast(this, "请在学生平台登录页手动登录")
+            return
+        }
+        dialog = AlertDialog.Builder(this).setTitle("使用系统密码管理器？")
+            .setMessage("仅本次允许系统在 m.fjpit.com 提供账号和密码。请点登录框选择或保存，再自行登录。校伴不读取密码。")
+            .setNegativeButton("取消", null).setPositiveButton("允许本次") { _, _ ->
+                if (web !== view || !SchoolLoginSafety.allowFill(committedPage, view.url, true)) return@setPositiveButton
+                val manager = autofill
+                if (manager == null || !manager.isEnabled) {
+                    Ui.toast(this, "系统未启用自动填充，请手动登录"); return@setPositiveButton
+                }
+                fillConsent = true
+                view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                runCatching { manager.requestAutofill(view) }
+                Ui.toast(this, "请点学校登录框选择账号，无建议时手动输入")
+            }.show()
+    }
+
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private fun showWeb() {
         val view = WebView(this)
         web = view
+        view.isSaveEnabled = false
+        view.isSaveFromParentEnabled = false
         view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         WebView.setWebContentsDebuggingEnabled(false)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
@@ -261,11 +336,16 @@ class ScheduleTransferActivity : Activity() {
         }
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame && web === view) disableFill(view)
                 if (SchoolPortalPolicy.schoolPage(request.url.toString())) return false
                 session.notice = "已拦截学校域名以外的跳转；如无法登录，请反馈登录方式。"; updateStatus(); return true
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (web === view) disableFill(view)
                 if (url != null && !SchoolPortalPolicy.schoolPage(url)) { view.stopLoading(); session.authorization = null }
+            }
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                if (web === view && SchoolLoginSafety.trusted(url) && SchoolLoginSafety.trusted(view.url)) committedPage = url
             }
             override fun onPageFinished(view: WebView, url: String?) {
                 if (web === view && session.stage == Stage.LOGIN && !session.autoImportAttempted) probeLogin(view, false)
@@ -277,7 +357,7 @@ class ScheduleTransferActivity : Activity() {
                 }
                 val authorization = SchoolPortalPolicy.timetableAuthorization(request.url.toString(), request.requestHeaders)
                 if (authorization != null) view.post {
-                    if (web === view && session.stage == Stage.LOGIN) {
+                    if (web === view && session.stage == Stage.LOGIN && SchoolLoginSafety.trusted(view.url)) {
                         acceptLogin(authorization, false)
                     }
                 }
@@ -285,17 +365,20 @@ class ScheduleTransferActivity : Activity() {
             }
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 handler.cancel()
+                if (web === view) disableFill(view)
                 if (web === view && session.stage == Stage.LOGIN && !session.autoImportAttempted) {
                     session.notice = "学校页面证书验证失败，连接已停止；请稍后再试。"; updateStatus()
                 }
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (web === view && session.stage == Stage.LOGIN && request.isForMainFrame && !session.autoImportAttempted) {
+                if (web === view && request.isForMainFrame) disableFill(view)
+                if (web === view && session.stage == Stage.LOGIN && request.isForMainFrame) {
                     session.notice = "学校页面暂时无法打开，请检查网络后重新加载；原课表未改。"; updateStatus()
                 }
             }
         }
         page.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(Ui.textButton(this, "使用系统密码管理器") { requestSchoolFill(view) })
         val controls = Ui.row(this).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
         controls.addView(Ui.button(this, "重新加载") { view.loadUrl(SchoolPortalPolicy.START_URL) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
         readButton = Ui.button(this, "导入当前学期", true) { probeLogin(view, true) }.also {
@@ -307,6 +390,10 @@ class ScheduleTransferActivity : Activity() {
     }
     private fun probeLogin(view: WebView, manual: Boolean) {
         if (web !== view || session.stage != Stage.LOGIN || session.work.busy || probingLogin) return
+        if (!SchoolLoginSafety.trusted(view.url)) {
+            if (manual) { session.notice = "尚未识别到登录状态，请先返回学生平台课表页。"; updateStatus() }
+            return
+        }
         probingLogin = true
         if (manual) session.notice = "正在检查学校登录状态…"
         updateStatus()
@@ -321,12 +408,34 @@ class ScheduleTransferActivity : Activity() {
         }
     }
     private fun acceptLogin(authorization: String, manual: Boolean) {
+        if (session.work.busy || session.clearingLogin) return
+        if (!SchoolLoginSafety.accept(authorization, session.rejectedAuthorization, manual, session.autoImportAttempted)) {
+            if (manual) { session.notice = "此会话已失效，请重新登录或返回退出学校登录。"; updateStatus() }
+            return
+        }
         session.authorization = authorization
-        if (!session.work.busy && (manual || !session.autoImportAttempted)) {
-            session.autoImportAttempted = true
-            readTerms()
+        if (fillConsent && SchoolLoginSafety.allowFill(committedPage, web?.url, fillConsent)) {
+            runCatching { autofill?.commit() }
+            fillConsent = false
+        }
+        session.autoImportAttempted = true
+        readTerms()
+    }
+    private fun handleExpired(error: Throwable, auth: String) {
+        if (error !is SchoolAuthenticationException) return
+        session.authorization = null
+        session.autoImportAttempted = session.switching || session.rejectedAuthorization != null
+        session.rejectedAuthorization = auth
+        session.stage = Stage.LOGIN
+        loginPrefs.edit().putBoolean("verifyOwner", true).apply()
+        runCatching {
+            synchronized(DailySchoolSync.lock) {
+                if (SchoolSyncVault(applicationContext).read()?.authorization == auth)
+                    DailySchoolSync.forgetLogin(applicationContext)
+            }
         }
     }
+
     private fun readTerms() {
         val authorization = session.authorization ?: return
         session.notice = "已识别学校登录，正在查找当前学期…"; session.progress = ""
@@ -344,6 +453,7 @@ class ScheduleTransferActivity : Activity() {
                     session.notice = "学校未返回唯一的当前学期，请在下方选择；未改动原课表。"
                 }
             }.onFailure { error ->
+                handleExpired(error, authorization)
                 session.notice = SchoolReadFailure.message(error,"学期")
                 rememberCheckFailure(session.notice)
             }
@@ -367,10 +477,21 @@ class ScheduleTransferActivity : Activity() {
             session.downloading = false; session.progress = ""
             if (session.cancelled.get()) { session.notice = "已取消，原课表未改。"; home() }
             else result.onSuccess { (before, imported) ->
+                if (loginPrefs.getBoolean("verifyOwner", false) && before.data.semester != null) {
+                    dialog = AlertDialog.Builder(this).setTitle("这是原课表所属的学生账号吗？")
+                        .setMessage("不能合并不同学生的课表。换了学生或不确定时，请返回，原课表不会变。")
+                        .setNegativeButton("返回") { _, _ -> home() }
+                        .setOnCancelListener { home() }
+                        .setPositiveButton("确认是原账号") { _, _ ->
+                            session.baselineSnapshot = before
+                            preview(imported.data, term.label, imported.warnings, before.data, school = true)
+                        }.show()
+                    return@submit
+                }
                 session.baselineSnapshot = before
                 preview(imported.data, term.label, imported.warnings, before.data, school = true)
             }
-                .onFailure { session.notice = SchoolReadFailure.message(it,"课表"); rememberCheckFailure(session.notice); render() }
+                .onFailure { handleExpired(it, authorization); session.notice = SchoolReadFailure.message(it,"课表"); rememberCheckFailure(session.notice); render() }
         })
     }
     private fun preview(data: ScheduleData, source: String, warnings: List<String>, baseline: ScheduleData, school: Boolean=false) {
@@ -546,7 +667,8 @@ class ScheduleTransferActivity : Activity() {
                     val record=SchoolCheckRecord(System.currentTimeMillis(),"已检查，课表已更新",SchoolCheckHistory.details(applied,today,applied=true),SchoolCheckOutcome.completed(applied.changes,applied.conflicts),SchoolUpdateReview.summary(applied,today,true))
                     applicationRecord=record
                     runCatching {SchoolCheckHistoryStore(app).write(record)}
-                    DailySchoolSync.authorizeAfterImport(app, authorization, saved)
+                    if (DailySchoolSync.authorizeAfterImport(app, authorization, saved))
+                        loginPrefs.edit().remove("verifyOwner").apply()
                     if (fresh.plan.conflicts == 0) runCatching { SchoolImportReminder.recordSuccess(app) }
                     Triple(saved,runCatching {current.store.previousImport()}.getOrNull(),record)
                     } catch(error:Exception) {
@@ -633,7 +755,9 @@ class ScheduleTransferActivity : Activity() {
                     check(session.schoolPreview && session.warnings.isEmpty())
                     val local=session.store.load()
                     require(local.semester==candidate.semester && local.periods==candidate.periods)
-                    DailySchoolSync.authorizeAfterImport(app,authorization,candidate)
+                    DailySchoolSync.authorizeAfterImport(app,authorization,candidate).also { authorized ->
+                        if (authorized) loginPrefs.edit().remove("verifyOwner").apply()
+                    }
                 },{result->
                     session.notice=if(result.getOrDefault(false))"每日检查已恢复，本地课表未改。" else "尚未启用每日检查，或学期、作息不一致／凭据保存失败；本地课表未改。"
                     updateStatus()

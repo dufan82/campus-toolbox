@@ -18,14 +18,14 @@ class HomeRepositoryDeviceTest {
         val oldScreen=HomeLayoutRepository(context,controlled) { it() }
         val recreated=HomeLayoutRepository(context,controlled) { it() }
         try {
-            store.save(HomeLayout.defaults())
+            store.save(HomeLayout.defaults().hide("map",false))
             var loaded: HomeLayout?=null
             oldScreen.update({ it.hide("map",true) }) { assertTrue(it.isSuccess) }
             recreated.load { loaded=it.getOrThrow() }
             recreated.update({ it.move("planner",-1) }) { assertTrue(it.isSuccess) }
             while(tasks.isNotEmpty()) tasks.removeFirst().run()
             assertTrue("Recreated page must read after the pending save", "map" in loaded!!.hidden)
-            assertEquals(listOf("schedule","planner","watermark"),HomeLayoutStore(context).load().visible())
+            assertEquals(listOf("daily60","watermark","planner","sync"),HomeLayoutStore(context).load().visible())
         } finally { store.save(previous) }
     }
     @Test fun corruptHomeSettingsAreVisibleAndNeverOverwrittenByFallback() {

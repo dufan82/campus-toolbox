@@ -4,13 +4,15 @@ data class ToolboxTool(val id: String,val title: String,val subtitle: String,val
 
 object ToolCatalog {
     val tools=listOf(
-        ToolboxTool("map","校园地图","平潭校区 · 搜楼栋","map"),
-        ToolboxTool("schedule","课程表","本周安排与今日课程","calendar"),
-        ToolboxTool("watermark","照片水印","单张制作 · 高清另存","image"),
-        ToolboxTool("planner","成功日记","记下今天做成的小事","journal"),
-        ToolboxTool("story","随记","生活故事与个人随笔","book"),
-        ToolboxTool("daily60","每日60秒","每日简报","news")
+        ToolboxTool("daily60","每日60秒","一分钟看简报","news"),
+        ToolboxTool("watermark","照片水印","选照片，加水印","image"),
+        ToolboxTool("sync","课表同步","查看课程变动","sync"),
+        ToolboxTool("planner","成功日记","记录今天的小事","journal"),
+        ToolboxTool("map","校园地图","平潭校区 · 搜楼栋","map",false),
+        ToolboxTool("schedule","课程表","本周安排与今日课程","calendar",false)
     )
+    // Keep the two legacy slots in the persisted list, including any existing visibility choices.
+    val libraryOnly = setOf("map","schedule")
 }
 
 data class HomeLayout(val order: List<String>,val hidden: Set<String>) {
@@ -20,19 +22,22 @@ data class HomeLayout(val order: List<String>,val hidden: Set<String>) {
         val added=ids-known.toSet()
         return HomeLayout(known+added,hidden.intersect(ids.toSet())+ToolCatalog.tools.filter { it.id in added && !it.defaultVisible }.map { it.id })
     }
-    fun visible(): List<String> { val state=normalized();return state.order.filterNot { it in state.hidden } }
+    fun editable() = normalized().order.filterNot { it in ToolCatalog.libraryOnly }
+    fun visible() = editable().filterNot { it in hidden }
     fun move(id: String,delta: Int): HomeLayout {
-        val state=normalized();val from=state.order.indexOf(id);if(from<0) return state
-        val items=state.order.toMutableList();items.removeAt(from);items.add((from+delta).coerceIn(0,items.size),id)
-        return state.copy(order=items)
+        val state=normalized()
+        val slots=state.editable()
+        val from=slots.indexOf(id)
+        if(from<0) return state
+        return state.moveTo(id,slots[(from+delta).coerceIn(slots.indices)])
     }
     fun moveTo(source: String,target: String,visibleOnly: Boolean=false): HomeLayout {
         val state=normalized()
-        val slots=state.order.filterNot { visibleOnly && it in state.hidden }
+        val slots=if (visibleOnly) state.visible() else state.editable()
         val from=slots.indexOf(source);val to=slots.indexOf(target)
         if(from<0 || to<0 || from==to)return state
         val reordered=slots.toMutableList().apply { removeAt(from);add(to,source) }.iterator()
-        return state.copy(order=state.order.map { if(visibleOnly && it in state.hidden)it else reordered.next() })
+        return state.copy(order=state.order.map { if(it in slots) reordered.next() else it })
     }
     fun hide(id: String,value: Boolean): HomeLayout {
         val state=normalized();if(id !in state.order) return state

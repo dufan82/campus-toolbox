@@ -18,33 +18,39 @@ import java.time.LocalDate
 /** Presentation only: retain every real period and the existing overlap grouping and test tags. */
 internal fun redesignedScheduleWeekView(
     context: Context, data: ScheduleData, week: Int, enabled: Boolean, choose: (List<Course>) -> Unit
-): ScheduleWeekView = ScheduleWeekView(context, data, week, enabled, choose).apply {
-        // Keep the existing view type for accessibility/device tests; replace its visual content only.
-        removeAllViews()
+): ScheduleWeekView = ScheduleWeekView(context, data, week, enabled, choose)
+
+internal fun ScheduleWeekView.populateWeek(
+    data: ScheduleData, week: Int, enabled: Boolean, choose: (List<Course>) -> Unit
+) {
         tag = "schedule.week.grid"
         isFillViewport = false
         isHorizontalScrollBarEnabled = true
         setBackgroundColor(android.graphics.Color.WHITE)
         val scale = resources.configuration.fontScale.coerceAtLeast(1f)
-        val timeWidth = Ui.dp(context, (34 * scale).toInt())
+        val timeWidth = Ui.dp(context, (46 * scale).toInt())
         val available = resources.displayMetrics.widthPixels - Ui.dp(context, 24) - timeWidth
         val columnWidth = maxOf(Ui.dp(context, (48 * scale).toInt()), available / 7)
-        val rowHeight = Ui.dp(context, (58 * scale).toInt())
+        val rowHeight = Ui.dp(context, (78 * scale).toInt())
         val gridWidth = timeWidth + columnWidth * 7
         val start = data.semester!!.startMonday.plusWeeks((week - 1).toLong())
         val today = LocalDate.now()
         val todayIndex = (0..6).find { start.plusDays(it.toLong()) == today }
         val root = Ui.column(context)
-        val heading = Ui.row(context)
+        val heading = Ui.row(context).apply {
+            tag = "schedule.sticky.days"
+            setBackgroundColor(android.graphics.Color.WHITE)
+            translationZ = Ui.dp(context, 3).toFloat()
+        }
         heading.addView(Ui.text(context, "节次", 10.5f, Ui.muted).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(timeWidth, Ui.dp(context, (52 * scale).toInt())))
         listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { index, day ->
             val date = start.plusDays(index.toLong())
-            heading.addView(Ui.text(context, "$day\n${date.dayOfMonth}", 12f,
+            heading.addView(Ui.text(context, "周$day\n${date.monthValue}/${date.dayOfMonth}", 12f,
                 if (date == today) Ui.blue else Ui.ink, true).apply {
                 gravity = Gravity.CENTER
                 contentDescription = "$date，周$day" + if (date == today) "，今天" else ""
-                if (date == today) background = Ui.shape(context, Ui.pale, 10)
+                if (date == today) background = Ui.shape(context, Ui.tealTint, 10)
             }, LinearLayout.LayoutParams(columnWidth, -1))
         }
         root.addView(heading, LinearLayout.LayoutParams(gridWidth, -2))
@@ -75,25 +81,32 @@ internal fun redesignedScheduleWeekView(
         }, FrameLayout.LayoutParams(gridWidth, gridHeight))
         data.periods.forEachIndexed { index, period ->
             val label = SchedulePresentation.periodLabel(index + 1)
-            grid.addView(Ui.text(context, label + (period.start?.let { "\n$it" } ?: ""), 10.5f, Ui.muted).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                setPadding(0, Ui.dp(context, 10), 0, 0)
-                contentDescription = "$label，${period.label}，${period.start ?: "时间未设置"}"
+            val axis = Ui.column(context).apply {
+                gravity = Gravity.CENTER
                 tag = "schedule.period.${index + 1}"
-            }, FrameLayout.LayoutParams(timeWidth, rowHeight).apply { topMargin = index * rowHeight })
+                addView(Ui.text(context, label, 10.5f, Ui.ink, true))
+                if (period.start != null) addView(Ui.text(context, "${period.start}\n${period.end}", 10f, Ui.muted).apply {
+                    gravity = Gravity.CENTER
+                })
+            }
+            grid.addView(axis, FrameLayout.LayoutParams(timeWidth, rowHeight).apply { topMargin = index * rowHeight })
         }
-        val palette = intArrayOf(Ui.pale, Ui.tealTint, Ui.orangeTint, 0xffdff0eb.toInt(), 0xfffbead7.toInt(), 0xffe6ebf1.toInt())
+        val palette = intArrayOf(0xffcfdefa.toInt(), 0xffbce9d6.toInt(), 0xffffdfb7.toInt(),
+            0xffe2d7fa.toInt(), 0xffffd4dc.toInt(), 0xffc2e7f3.toInt())
         for (block in SchedulePresentation.blocks(ScheduleCalendar.week(data, week))) {
             val course = block.courses.first()
             val multiple = block.courses.size > 1
             val label = if (multiple) "重叠${block.courses.size}门\n" + block.courses.joinToString("\n") { it.name }
-                else course.name + if (course.classroom.isNotBlank()) "\n\n${course.classroom}" else ""
+                else course.name + if (course.classroom.isNotBlank()) "\n${SchedulePresentation.compactRoom(course.classroom)}" else ""
             grid.addView(Ui.button(context, label) { choose(block.courses) }.apply {
                 isEnabled = enabled
                 textSize = 12f
                 gravity = Gravity.TOP or Gravity.START
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                maxLines = (block.endPeriod - block.startPeriod + 1) * 4
+                includeFontPadding = false
+                setLineSpacing(0f, 1f)
+                val innerHeight = rowHeight * (block.endPeriod - block.startPeriod + 1) - 2 * Ui.dp(context, 6)
+                maxLines = (innerHeight / (lineHeight + Ui.dp(context, 1))).coerceAtLeast(1)
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(Ui.blue)
                 stateListAnimator = null
@@ -101,7 +114,7 @@ internal fun redesignedScheduleWeekView(
                 background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(0x22172b49),
                     Ui.shape(context, if (multiple) Ui.orangeTint else palette[SchedulePresentation.colorIndex(course.name)], 8), null),
                     Ui.dp(context, 2), Ui.dp(context, 2), Ui.dp(context, 2), Ui.dp(context, 2))
-                setPadding(Ui.dp(context, 5), Ui.dp(context, 9), Ui.dp(context, 5), Ui.dp(context, 6))
+                setPadding(Ui.dp(context, 5), Ui.dp(context, 6), Ui.dp(context, 5), Ui.dp(context, 6))
                 tag = if (multiple) "schedule.overlap" else "schedule.course.${course.id}"
                 contentDescription = block.courses.joinToString("；") {
                     "${it.name}，周${it.weekday}，${SchedulePresentation.periodRange(it)}，教室：${it.classroom.ifBlank { "未填写" }}，教师：${it.teacher.ifBlank { "未填写" }}"

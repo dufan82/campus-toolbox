@@ -10,11 +10,11 @@ import cn.campuslife.assistant.journal.SuccessJournalActivity
 object ToolNavigation {
     fun open(activity: Activity,id: String) {
         val type=when(id) {
+            "sync"->cn.campuslife.assistant.schedule.ScheduleTransferActivity::class.java
             "map"->CampusMapActivity::class.java
             "watermark"->WatermarkActivity::class.java
             "schedule"->ScheduleActivity::class.java
             "planner"->SuccessJournalActivity::class.java
-            "story"->cn.campuslife.assistant.story.StoryActivity::class.java
             "daily60"->cn.campuslife.assistant.daily.Daily60Activity::class.java
             else->return
         }

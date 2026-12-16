@@ -23,7 +23,7 @@ class ToolManagementActivity: Activity() {
         root.addView(Ui.scroll(this,body),LinearLayout.LayoutParams(-1,0,1f))
         if(busy) { body.addView(Ui.text(this,"正在保存或读取…"));return }
         if(failed) body.addView(Ui.text(this,"设置无法读取，请重试；原记录保留。",13f,Ui.muted))
-        val ordered=state.normalized().order
+        val ordered=if(manage) state.editable() else state.normalized().order
         val drag=ToolDrag { source,target ->
             if(busy || failed) false else { change { it.moveTo(source,target) };true }
         }

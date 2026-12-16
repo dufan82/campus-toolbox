@@ -44,7 +44,8 @@ class SchoolPortalClient(private val request: (String, JSONObject?) -> JSONObjec
         val warnings = if (!consistentTimes || commonPeriods == null || commonPeriods.size < size)
             listOf("学校作息未完整取得或周间有变化。本地保留准确的课程节次，不混用铃声时间；可在课表设置补充作息。") else emptyList()
         checkCancelled()
-        return SchoolImportResult(SchoolScheduleConverter.convert(semester, periods, lessons), warnings)
+        val (slots, mapped) = normalizeSchoolSlots(periods, lessons)
+        return SchoolImportResult(SchoolScheduleConverter.convert(semester, slots, mapped), warnings)
     }
 
     companion object {

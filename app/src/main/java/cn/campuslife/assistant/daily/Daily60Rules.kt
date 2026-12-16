@@ -9,7 +9,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-data class Daily60Image(val bytes:ByteArray,val mime:String)
+data class Daily60Image(val bytes:ByteArray,val mime:String,val issue:LocalDate?=null)
 data class Daily60Snapshot(val image:Daily60Image,val savedAtMillis:Long)
 
 object Daily60Rules {
@@ -35,7 +35,8 @@ object Daily60Rules {
     }
     fun readingLabel(snapshot:Daily60Snapshot,cached:Boolean):String {
         val time=Instant.ofEpochMilli(snapshot.savedAtMillis).atZone(zone).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-        return if(cached)"缓存图片 · 获取于 $time" else "获取于 $time"
+        val date = snapshot.image.issue?.let { "简报 $it" } ?: "获取于 $time"
+        return if(cached) "缓存图片 · $date" else date
     }
     fun failure(error:Exception)=when(error){
         is UnknownHostException->"网络连接失败，请检查网络后重试"

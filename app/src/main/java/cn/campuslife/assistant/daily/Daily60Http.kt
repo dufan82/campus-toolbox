@@ -21,7 +21,8 @@ internal class Daily60Http(private val open:(URL)->HttpURLConnection={it.openCon
             return (20_000_000_000L-(nanoTime()-started)).also {if(it<=0)throw java.net.SocketTimeoutException()}
         }
         var last:Exception?=null
-        val mirror="https://cdn.jsdmirror.com/gh/vikiboss/60s-static-host@main/static/images/${today()}.png"
+        val issue=today()
+        val mirror="https://cdn.jsdmirror.com/gh/vikiboss/60s-static-host@main/static/images/$issue.png"
         val workers=Executors.newFixedThreadPool(2){Thread(it,"daily60-image-fetch").apply {isDaemon=true}}
         val completed=java.util.concurrent.ExecutorCompletionService<Daily60Image>(workers)
         val futures=mutableListOf<java.util.concurrent.Future<Daily60Image>>()
@@ -54,7 +55,7 @@ internal class Daily60Http(private val open:(URL)->HttpURLConnection={it.openCon
                             bytes.write(buffer,0,count)
                         }
                     }
-                    Daily60Rules.image(bytes.toByteArray(),connection.contentType.orEmpty())
+                    Daily60Rules.image(bytes.toByteArray(),connection.contentType.orEmpty()).copy(issue=issue.takeIf { url==mirror })
                 } finally {deadline.cancel(false);timer.shutdownNow();connection.disconnect();active.remove(connection)}
             })
         }

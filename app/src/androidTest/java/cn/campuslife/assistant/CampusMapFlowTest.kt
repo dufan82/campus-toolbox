@@ -212,12 +212,12 @@ class CampusMapFlowTest {
         }
     }
 
-    @Test fun homeKeepsThreeExpressShortcutsAndAddsNativeMapEntry() {
+    @Test fun homeKeepsExpressShortcutsAndLeavesMapInToolLibrary() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val until=SystemClock.uptimeMillis()+5000
             var ready=false
             while(!ready && SystemClock.uptimeMillis()<until) {
-                scenario.onActivity { ready=it.window.decorView.findViewWithTag<View>("open_campus_map")!=null }
+                scenario.onActivity { ready=it.window.decorView.findViewWithTag<View>("home_all_tools")!=null }
                 if(!ready) SystemClock.sleep(30)
             }
             scenario.onActivity { activity ->
@@ -225,7 +225,9 @@ class CampusMapFlowTest {
             assertNotNull(root.findViewWithTag<View>("shortcut_pdd_packages"))
             assertNotNull(root.findViewWithTag<View>("shortcut_pdd_code"))
             assertNotNull(root.findViewWithTag<View>("shortcut_douyin_orders"))
-            assertNotNull("Native map entry is missing",root.findViewWithTag<View>("open_campus_map"))
+            assertNotNull(root.findViewWithTag<View>("home_all_tools"))
+            assertNull(root.findViewWithTag<View>("open_campus_map"))
+            assertNull(root.findViewWithTag<View>("home_tool_map"))
         } }
     }
 

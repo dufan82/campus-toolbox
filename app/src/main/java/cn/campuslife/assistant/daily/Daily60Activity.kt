@@ -55,6 +55,7 @@ class Daily60Activity:Activity() {
         refresh=Ui.textButton(this,"刷新") {if(screen.bitmap==null)screen.requested=null;screen.feed.refresh()}.apply {tag="daily60_refresh"}
         top.addView(refresh);body.addView(top)
         status=Ui.text(this,"",13f,Ui.muted).apply {tag="daily60_status";accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE}
+        body.addView(Ui.text(this,"来源：vikiboss / 60s · 期号以图中日期为准，版权归原作者",12f,Ui.muted))
         body.addView(status);body.addView(Ui.space(this,10))
         picture=ImageView(this).apply {
             tag="daily60_image";adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER

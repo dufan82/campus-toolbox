@@ -114,24 +114,34 @@ object Ui {
     }
     /** The three main destinations. Tool IDs and saved home layout remain independent. */
     fun bottomNavigation(activity: Activity,active: String): View = row(activity).apply {
-        tag="main_bottom_navigation";setBackgroundColor(Color.WHITE)
-        setPadding(dp(context,8),dp(context,5),dp(context,8),dp(context,4))
+        tag="main_bottom_navigation"
+        setBackgroundColor(Color.WHITE)
+        val inset=maxOf(dp(context,8), dp(context,(resources.configuration.screenWidthDp-560)/2))
+        setPadding(inset,dp(context,6),inset,dp(context,5))
         listOf(Triple("home","home","首页"),Triple("schedule","calendar","课表"),Triple("settings","user","我的")).forEach { (id,glyph,label) ->
             val selected=id==active
+            val color=if(selected) HomeViews.navy else HomeViews.muted
             val item=column(context).apply {
-                gravity=Gravity.CENTER;minimumHeight=dp(context,56);isClickable=true;isFocusable=true
+                gravity=Gravity.CENTER
+                isClickable=true;isFocusable=true
                 tag="bottom_nav_$id";contentDescription=label;isSelected=selected
-                background=RippleDrawable(ColorStateList.valueOf(0x18172b49),shape(context,if(selected)tealTint else Color.WHITE,12),null)
-                setOnClickListener {
-                    if(!selected) MainNavigation.navigate(activity,active,id)
-                }
+                setOnClickListener { if(!selected) MainNavigation.navigate(activity,active,id) }
             }
-            item.addView(ImageView(context).apply {
-                setImageDrawable(ToolGlyph(context,glyph,if(selected) blue else muted));setPadding(dp(context,13),dp(context,3),dp(context,13),dp(context,3))
-                if(selected) background=shape(context,pale,14)
-                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },LinearLayout.LayoutParams(dp(context,50),dp(context,28)))
-            item.addView(space(context,3));item.addView(text(context,label,11f,if(selected) blue else muted,bold=selected).apply { gravity=Gravity.CENTER;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+            val pill=column(context).apply {
+                gravity=Gravity.CENTER
+                minimumWidth=dp(context,94)
+                minimumHeight=dp(context,50)
+                setPadding(dp(context,6),dp(context,4),dp(context,6),dp(context,4))
+                isDuplicateParentStateEnabled=true
+                background=RippleDrawable(ColorStateList.valueOf(0x1418334F),
+                    shape(context,if(selected) HomeViews.mint else Color.WHITE,32),null)
+                addView(HomeViews.icon(context,glyph,color),LinearLayout.LayoutParams(dp(context,23),dp(context,23)))
+                addView(space(context,2))
+                addView(text(context,label,12f,color,bold=selected).apply {
+                    gravity=Gravity.CENTER;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                })
+            }
+            item.addView(pill,LinearLayout.LayoutParams(-2,-2))
             addView(item,LinearLayout.LayoutParams(0,-2,1f))
         }
     }

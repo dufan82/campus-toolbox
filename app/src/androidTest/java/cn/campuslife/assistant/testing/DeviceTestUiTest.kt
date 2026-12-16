@@ -6,7 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
-import cn.campuslife.assistant.story.StoryActivity
+import cn.campuslife.assistant.journal.SuccessJournalActivity
 import java.io.File
 
 class DeviceTestUiTest {
@@ -16,7 +16,7 @@ class DeviceTestUiTest {
     }
     @Test fun nestedMainThreadLookupAndFailureDoNotDeadlockOrHideTheOriginalCause() {
         val inst=InstrumentationRegistry.getInstrumentation()
-        val a=inst.startActivitySync(Intent(inst.targetContext,StoryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+        val a=inst.startActivitySync(Intent(inst.targetContext,SuccessJournalActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
         try {
             DeviceTestUi.main {
                 val v=TextView(a).apply {tag="helper_synthetic"}

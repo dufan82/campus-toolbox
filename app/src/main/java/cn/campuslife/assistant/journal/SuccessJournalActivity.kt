@@ -3,7 +3,6 @@ package cn.campuslife.assistant.journal
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
@@ -12,7 +11,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
-import cn.campuslife.assistant.planner.PlannerActivity
 import cn.campuslife.assistant.ui.Ui
 import org.json.JSONArray
 import org.json.JSONException
@@ -104,10 +102,6 @@ class SuccessJournalActivity : Activity() {
             body.addView(Ui.space(this, 14))
             body.addView(Ui.button(this, "写一件", primary = true) { showEditor(LocalDate.now(), -1, "") })
         }
-        body.addView(Ui.space(this, 10))
-        body.addView(Ui.textButton(this, "旧倒数日") {
-            startActivity(Intent(this, PlannerActivity::class.java))
-        }.apply { setTextColor(Ui.muted) }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }
 
     private fun showHistory() {

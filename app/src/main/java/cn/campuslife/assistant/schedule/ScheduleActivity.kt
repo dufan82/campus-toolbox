@@ -99,6 +99,7 @@ class ScheduleActivity : Activity() {
     private val syncRefresh=Runnable { refreshSchedule(fromSync=true) }
     private val syncListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
         if(key=="success") { page.removeCallbacks(syncRefresh);page.post(syncRefresh) }
+        else if (key == "result" || key == "enabled" || key == "attempt") render()
     }
 
     override fun onResume() {
@@ -192,6 +193,7 @@ class ScheduleActivity : Activity() {
         if (status.isNotEmpty()) body.addView(Ui.text(this, status, 14f, Ui.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
+        if (data != null && !session.readError) addCheckBar(body)
         val semester = data?.semester
         if (data != null && semester != null) {
             val today = LocalDate.now()
@@ -201,7 +203,7 @@ class ScheduleActivity : Activity() {
             selectedWeek = selectedWeek.coerceIn(1, semester.totalWeeks)
             if (position.phase != SemesterPhase.ACTIVE) body.addView(Ui.text(this,
                 if (position.phase == SemesterPhase.BEFORE) "学期尚未开始" else "本学期已结束", 13f, Ui.muted))
-            val paging = Ui.row(this).apply { tag = "schedule.week.header" }
+            val paging = Ui.row(this).apply { tag = "schedule.week.header"; visibility = if (mode == "today") View.GONE else View.VISIBLE }
             paging.addView(quietButton("上一周") { selectedWeek--; render() }.apply { isEnabled = selectedWeek > 1 },
                 LinearLayout.LayoutParams(-2, -2))
             paging.addView(Ui.text(this, "第${selectedWeek}周", 20f, bold = true).apply { gravity = Gravity.CENTER },
@@ -246,7 +248,15 @@ class ScheduleActivity : Activity() {
             body.addView(Ui.text(this, "请先设置学期", 20f, bold = true).apply { setPadding(dp(8), dp(28), dp(8), dp(12)) })
             body.addView(Ui.text(this, "从“检查更新”导入，或点右上角＋手动添加。", 15f, Ui.muted))
         }
-        page.addView(Ui.scroll(this, body), LinearLayout.LayoutParams(-1, 0, 1f))
+        val scroll = Ui.scroll(this, body)
+        val grid = body.findViewWithTag<ScheduleWeekView>("schedule.week.grid")
+        val daysHeading = grid?.findViewWithTag<View>("schedule.sticky.days")
+        if (grid != null && daysHeading != null) {
+            scroll.setOnScrollChangeListener { _, _, y, _, _ ->
+                daysHeading.translationY = (y - grid.top).coerceIn(0, (grid.height - daysHeading.height).coerceAtLeast(0)).toFloat()
+            }
+        }
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         page.addView(Ui.bottomNavigation(this, "schedule").apply { Ui.enabled(this, !session.work.busy) })
         editorBody?.let { Ui.enabled(it, ready) }
         editor?.let { dialog ->
@@ -271,6 +281,55 @@ class ScheduleActivity : Activity() {
             openLowFrequency()
         }
         updateNavigation()
+    }
+
+    private fun addCheckBar(body: LinearLayout) {
+        val auto = runCatching { DailySyncPreferences(this).read() }.getOrNull()
+        val status = runCatching {
+            val record = SchoolCheckHistory.latest(auto, SchoolCheckHistoryStore(this).read())
+            val time = record?.let {
+                java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")
+                    .format(java.time.Instant.ofEpochMilli(it.at).atZone(java.time.ZoneId.systemDefault()))
+            }
+            val history = listOfNotNull(time, SchedulePresentation.checkLabel(record)).joinToString(" · ")
+            if (auto?.enabled == true && auto.result == SyncResult.NEEDS_LOGIN) "自动检查需登录学校平台" else history
+        }.getOrDefault("检查记录不可用")
+        val line = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        line.addView(Ui.text(this, status, 13f, Ui.muted).apply {
+            tag = "schedule.check.status"
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(quietButton("立即检查") {
+            startActivity(Intent(this, ScheduleTransferActivity::class.java).putExtra("checkNow",true))
+        }.apply { tag = "schedule.check.open"; isEnabled = ready })
+        body.addView(line)
+        body.addView(Switch(this).apply {
+            tag = "schedule.check.daily"
+            text = "每日 07:00 自动检查"
+            textSize = 14f
+            setTextColor(Ui.ink)
+            minimumHeight = dp(48)
+            isEnabled = auto != null && ready
+            isChecked = auto?.enabled == true
+            setOnClickListener {
+                val target = isChecked
+                isChecked = !target
+                if (target) showPrompt(AlertDialog.Builder(this@ScheduleActivity)
+                    .setTitle("开启每日检查？")
+                    .setMessage("登录并确认后，本机会加密保存用于每日检查的课表凭据，仅自动更新可安全修改的课程。关闭后清除后台凭据。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("开启") { _, _ -> changeDaily(true) })
+                else changeDaily(false)
+            }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun changeDaily(enabled: Boolean) {
+        val app = applicationContext
+        session.work.submit("保存设置…", { DailySchoolSync.setEnabled(app, enabled) }, { result ->
+            session.notice = if (result.isFailure) "自动检查设置保存失败，请重试。" else ""
+            render()
+        })
     }
 
     private fun openSettings() {
@@ -346,7 +405,12 @@ class ScheduleActivity : Activity() {
             }
             detail("教室", course.classroom)
             detail("教师", course.teacher)
+            val data = session.data!!
+            val date = if (mode == "today") LocalDate.now() else data.semester!!.startMonday
+                .plusWeeks((selectedWeek - 1).toLong()).plusDays((course.weekday - 1).toLong())
+            detail("日期", "$date · ${days[course.weekday - 1]}")
             detail("节次", SchedulePresentation.periodRange(course))
+            detail("时间", SchedulePresentation.clock(data.periods, course.startPeriod, course.endPeriod))
             body.addView(Ui.space(this, 24))
             body.addView(Ui.row(this).apply {
                 addView(quietButton("关闭") { sheet.dismiss() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
@@ -379,7 +443,7 @@ class ScheduleActivity : Activity() {
         }
         val card = Ui.card(this)
         card.addView(Ui.text(this, "${course.name} · ${days[course.weekday - 1]}", 17f, bold = true))
-        card.addView(Ui.text(this, "第${course.startPeriod}–${course.endPeriod}节 · 第${course.startWeek}–${course.endWeek}周 · ${patternLabel(course.pattern)}"))
+        card.addView(Ui.text(this, "${SchedulePresentation.periodRange(course)} · 第${course.startWeek}–${course.endWeek}周 · ${patternLabel(course.pattern)}"))
         if (course.teacher.isNotEmpty()) card.addView(Ui.text(this, "教师：${course.teacher}"))
         if (course.classroom.isNotEmpty()) card.addView(Ui.text(this, "教室：${course.classroom}"))
         if (ScheduleCalendar.conflicts(data, course).isNotEmpty()) card.addView(Ui.text(this, "⚠ 该课程存在时间重叠，可分别编辑"))
@@ -411,11 +475,16 @@ class ScheduleActivity : Activity() {
             putString("weeks", (session.data?.semester?.totalWeeks ?: 20).toString())
         }; showEditor()
     }
+    private fun editorLabel(slot: Int, original: String) =
+        if (original == "第${slot}节") schoolSlot(slot) else original
+
     private fun openPeriods() {
         draftBase = session.data!!.copy(courses = emptyList())
         draft = Bundle().apply {
             putString("type", "periods")
-            putString("lines", session.data!!.periods.joinToString("\n") { "${it.label}|${it.start ?: ""}|${it.end ?: ""}" })
+            putString("lines", session.data!!.periods.mapIndexed { i, period ->
+                "${editorLabel(i + 1, period.label)}|${period.start ?: ""}|${period.end ?: ""}"
+            }.joinToString("\n"))
         }; showEditor()
     }
 
@@ -433,8 +502,34 @@ class ScheduleActivity : Activity() {
                 field(body, state, "teacher", "教师（可选）", 80)
                 field(body, state, "classroom", "教室（可选）", 120)
                 field(body, state, "weekday", "星期（1为周一，7为周日）", 1, true)
-                field(body, state, "startPeriod", "开始节次", 2, true)
-                field(body, state, "endPeriod", "结束节次", 2, true)
+                val periods = (draftBase ?: session.data!!).periods
+                val labels = periods.indices.map { index ->
+                    val slot = index + 1
+                    "${schoolSlot(slot)} · ${SchedulePresentation.clock(periods, slot, slot)}"
+                }
+                fun picker(key: String, label: String): Spinner {
+                    body.addView(Ui.text(this, label))
+                    val picker = Spinner(this).apply {
+                        contentDescription = label
+                        minimumHeight = dp(48)
+                        adapter = ArrayAdapter(this@ScheduleActivity, android.R.layout.simple_spinner_dropdown_item, labels)
+                        setSelection((state.getString(key)!!.toInt() - 1).coerceIn(periods.indices))
+                    }
+                    body.addView(picker, LinearLayout.LayoutParams(-1, -2))
+                    return picker
+                }
+                val start = picker("startPeriod", "开始节次")
+                val end = picker("endPeriod", "结束节次")
+                val listener = object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                        if (parent === start && end.selectedItemPosition < position) end.setSelection(position)
+                        state.putString("startPeriod", (start.selectedItemPosition + 1).toString())
+                        state.putString("endPeriod", (end.selectedItemPosition + 1).toString())
+                    }
+                    override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                }
+                start.onItemSelectedListener = listener
+                end.onItemSelectedListener = listener
                 field(body, state, "startWeek", "开始周", 2, true)
                 field(body, state, "endWeek", "结束周", 2, true)
                 body.addView(Ui.text(this, "上课周规则"))
@@ -530,7 +625,7 @@ class ScheduleActivity : Activity() {
                 "periods" -> {
                     val lines = value("lines").lines()
                     require(lines.size in 1..24) { "节次数量应为1–24" }
-                    val periods = lines.map { line ->
+                    val periods = lines.mapIndexed { i, line ->
                         val parts = line.split('|')
                         require(parts.size == 3) { "每行请使用：名称|开始时间|结束时间" }
                         fun time(text: String): LocalTime? {
@@ -538,7 +633,9 @@ class ScheduleActivity : Activity() {
                             require(text.trim().matches(Regex("[0-9]{2}:[0-9]{2}"))) { "时间格式应为HH:mm" }
                             return try { LocalTime.parse(text.trim()) } catch (_: Exception) { throw IllegalArgumentException("时间超出有效范围") }
                         }
-                        SchedulePeriod(parts[0].trim(), time(parts[1]), time(parts[2]))
+                        val input = parts[0].trim()
+                        val label = data.periods.getOrNull(i)?.label?.takeIf { editorLabel(i + 1, it) == input } ?: input
+                        SchedulePeriod(label, time(parts[1]), time(parts[2]))
                     }
                     persist(data.copy(periods = periods).checked())
                 }

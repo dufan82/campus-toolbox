@@ -29,7 +29,7 @@ internal class Daily60Repository(private val client: Daily60Client, private val 
         if(!force && isFresh(available))return Daily60Result(available,true)
         try {
             checkCancellation()
-            val image=client.fetch().let {Daily60Rules.image(it.bytes,it.mime)}
+            val image=client.fetch().let {Daily60Rules.image(it.bytes,it.mime).copy(issue=it.issue)}
             checkCancellation()
             val snapshot=Daily60Snapshot(image,now())
             memory=snapshot

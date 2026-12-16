@@ -12,13 +12,15 @@ internal class Daily60Store(context:Context):Daily60Cache {
     override fun read():Daily60Snapshot?=synchronized(lock){
         if(!file.baseFile.exists() && !File(file.baseFile.path+".bak").exists())return@synchronized null
         DataInputStream(BufferedInputStream(file.openRead())).use {input->
-            require(input.readInt()==MAGIC && input.readInt()==1)
+            require(input.readInt()==MAGIC)
+            val version=input.readInt();require(version in 1..2)
+            val issue=if(version==2) input.readUTF().takeIf { it.isNotEmpty() }?.let { java.time.LocalDate.parse(it) } else null
             val at=input.readLong();require(at>0)
             val mime=input.readUTF();require(mime.length<=20)
             val size=input.readInt();require(size in 24..Daily60Rules.MAX_BYTES)
             val bytes=ByteArray(size);input.readFully(bytes);require(input.read()==-1)
             val image=Daily60Rules.image(bytes,mime);Daily60Bitmap.decode(image).recycle()
-            Daily60Snapshot(image,at)
+            Daily60Snapshot(image.copy(issue=issue),at)
         }
     }
     override fun write(snapshot:Daily60Snapshot):Unit=synchronized(lock){
@@ -26,7 +28,7 @@ internal class Daily60Store(context:Context):Daily60Cache {
         val stream=file.startWrite()
         try {
             val out=DataOutputStream(stream)
-            out.writeInt(MAGIC);out.writeInt(1);out.writeLong(snapshot.savedAtMillis);out.writeUTF(image.mime)
+            out.writeInt(MAGIC);out.writeInt(2);out.writeUTF(snapshot.image.issue?.toString().orEmpty());out.writeLong(snapshot.savedAtMillis);out.writeUTF(image.mime)
             out.writeInt(image.bytes.size);out.write(image.bytes);out.flush();file.finishWrite(stream)
         }catch(error:Exception){file.failWrite(stream);throw error}
     }

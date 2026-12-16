@@ -13,7 +13,7 @@ import cn.campuslife.assistant.R
 object Brand {
     const val name="校伴"
     const val english="CAMPUS COMPANION"
-    const val positioning="校园效率工具箱"
+    const val positioning="校园生活与学习效率助手"
     const val tagline="让校园生活更简单"
     const val navy=0xff172b49.toInt()
     const val teal=0xff35b6a0.toInt()

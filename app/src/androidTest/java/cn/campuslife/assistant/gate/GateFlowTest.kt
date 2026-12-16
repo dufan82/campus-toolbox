@@ -184,17 +184,17 @@ class GateFlowTest {
         val prefs = context.getSharedPreferences("home_layout_v1", 0)
         val original = prefs.getString("layout", null)
         val previous = HomeLayoutStore(context).load()
-        val monitor = instrumentation.addMonitor(cn.campuslife.assistant.story.StoryActivity::class.java.name, null, false)
+        val monitor = instrumentation.addMonitor(cn.campuslife.assistant.journal.SuccessJournalActivity::class.java.name, null, false)
         try {
             assertTrue(prefs.edit().putString("layout", """{"version":1,"order":["planner","watermark","map","schedule"],"hidden":["map","watermark"]}""").commit())
             val restored = HomeLayoutStore(context).load()
-            assertEquals(listOf("planner", "schedule", "story", "daily60"), restored.visible())
+            assertEquals(listOf("planner", "daily60", "sync"), restored.visible())
             assertEquals(setOf("map", "watermark"), restored.hidden)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val until = android.os.SystemClock.uptimeMillis() + 5000
                 var ready = false
                 while (!ready && android.os.SystemClock.uptimeMillis() < until) {
-                    scenario.onActivity { ready = it.window.decorView.findViewWithTag<View>("home_tool_story") != null }
+                    scenario.onActivity { ready = it.window.decorView.findViewWithTag<View>("home_tool_planner") != null }
                     if (!ready) Thread.sleep(30)
                 }
                 assertTrue("New tool must be visible in the upgraded home layout", ready)
@@ -207,10 +207,10 @@ class GateFlowTest {
                         assertTrue(shortcut.getGlobalVisibleRect(Rect()))
                     }
                     assertNull("Retired gate must not reappear",root.findViewWithTag<View>("home_tool_gate"))
-                    root.findViewWithTag<View>("home_tool_story").performClick()
+                    root.findViewWithTag<View>("home_tool_planner").performClick()
                 }
                 val page = instrumentation.waitForMonitorWithTimeout(monitor, 5000)
-                assertNotNull("Home must open the current registered story page", page)
+                assertNotNull("Home must open the success journal", page)
                 instrumentation.runOnMainSync { page!!.finish() }
             }
         } finally {

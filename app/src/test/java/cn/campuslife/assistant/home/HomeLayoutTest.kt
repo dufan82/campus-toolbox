@@ -6,46 +6,49 @@ import org.junit.Test
 class HomeLayoutTest {
     @Test fun removedGateDoesNotReturnAndExistingChoicesSurviveUpgrade() {
         val result=HomeLayout(listOf("planner","gate","map","schedule","watermark"),setOf("gate","map")).normalized()
-        assertEquals(listOf("planner","map","schedule","watermark","story","daily60"),result.order)
+        assertEquals(listOf("planner","map","schedule","watermark","daily60","sync"),result.order)
         assertEquals(setOf("map"),result.hidden)
-        assertEquals(listOf("planner","schedule","watermark","story","daily60"),result.visible())
+        assertEquals(listOf("planner","watermark","daily60","sync"),result.visible())
         assertFalse(ToolCatalog.tools.any { it.id=="gate" })
     }
     @Test fun retiredToolsDisappearWhileLegacySurvivorOrderAndHiddenChoiceRemain() {
         val result=HomeLayout(listOf("batch","watermark","favorites","planner","map","schedule"),
             setOf("favorites","batch","planner")).normalized()
-        assertEquals(listOf("watermark","planner","map","schedule","story","daily60"),result.order)
+        assertEquals(listOf("watermark","planner","map","schedule","daily60","sync"),result.order)
         assertEquals(setOf("planner"),result.hidden)
-        assertEquals(listOf("watermark","map","schedule","story","daily60"),result.visible())
+        assertEquals(listOf("watermark","daily60","sync"),result.visible())
         assertEquals("成功日记",ToolCatalog.tools.single { it.id=="planner" }.title)
     }
     @Test fun normalizationKeepsOrderAddsNewToolsAndRejectsExpressIds() {
         val result=HomeLayout(listOf("planner","pdd_code","map","planner","gone"),setOf("map","pdd_code" )).normalized()
-        assertEquals(listOf("planner","map","schedule","watermark","story","daily60"),result.order)
-        assertEquals(setOf("map"),result.hidden)
+        assertEquals(listOf("planner","map","daily60","watermark","sync","schedule"),result.order)
+        assertEquals(setOf("map","schedule"),result.hidden)
         assertFalse(result.visible().contains("pdd_code"))
     }
     @Test fun draggingVisibleToolsKeepsHiddenSlotsAndRejectsUnavailableTargets() {
-        val home=HomeLayout.defaults().hide("schedule",true)
-        val moved=home.moveTo("map","planner",visibleOnly=true)
-        assertEquals(listOf("watermark","schedule","planner","map","story","daily60"),moved.order)
+        val home=HomeLayout(listOf("planner","map","sync","schedule","watermark","daily60"),setOf("sync"))
+        val moved=home.moveTo("planner","daily60",visibleOnly=true)
+        assertEquals(listOf("watermark","map","sync","schedule","daily60","planner"),moved.order)
         assertEquals(home.hidden,moved.hidden)
-        assertEquals(home,home.moveTo("map","schedule",visibleOnly=true))
-        assertEquals(home,home.moveTo("map","pdd_packages",visibleOnly=true))
-        assertEquals(home,home.moveTo("map","map"))
-        assertEquals("schedule",home.moveTo("schedule","map").order.first())
+        for (id in listOf("sync","map","schedule","pdd_packages","planner")) {
+            assertEquals(home,home.moveTo("planner",id,visibleOnly=true))
+        }
+        assertEquals(home,home.moveTo("map","planner"))
+        assertEquals("sync",home.moveTo("sync","planner").order.first())
     }
     @Test fun moveAndHideNeverLoseOtherTools() {
-        val state=HomeLayout.defaults().move("watermark",-1).hide("map",true)
-        assertEquals(listOf("watermark","schedule","planner","story","daily60"),state.visible())
-        assertEquals(listOf("map","watermark","schedule","planner","story","daily60"),state.order)
-        assertEquals(listOf("map","schedule","watermark","planner","story","daily60"),HomeLayout.defaults().visible())
+        val state=HomeLayout.defaults().hide("schedule",false).move("watermark",-1).hide("planner",true)
+        assertEquals(listOf("watermark","daily60","sync"),state.visible())
+        assertEquals(listOf("watermark","daily60","sync","planner","map","schedule"),state.order)
+        assertEquals(listOf("daily60","watermark","sync","planner"),HomeLayout.defaults().visible())
+        assertTrue(ToolCatalog.tools.map {it.id}.containsAll(listOf("map","schedule")))
+        assertEquals(state,state.normalized())
     }
-    @Test fun newStoryPreservesOldOrderAndCanHideRestoreAndMove() {
-        val old=HomeLayout(listOf("planner","map","schedule","watermark"),setOf("map"))
-        val upgraded=old.normalized();assertEquals(old.order,upgraded.order.take(4));assertEquals(listOf("story","daily60"),upgraded.order.drop(4))
-        assertEquals(listOf("map"),upgraded.hidden.toList());assertFalse(upgraded.hide("story",true).visible().contains("story"))
-        assertTrue(upgraded.hide("story",true).hide("story",false).visible().contains("story"));assertEquals("story",upgraded.move("story",-4).order.first())
+    @Test fun retiredStoryDoesNotReappear() {
+        val old=HomeLayout(listOf("story","planner","map","schedule","watermark"),setOf("map","story"))
+        assertEquals(listOf("planner","watermark","daily60","sync"),old.visible())
+        assertEquals(setOf("map"),old.normalized().hidden)
+        assertFalse(old.hide("story",false).visible().contains("story"))
     }
     @Test fun unknownMoveCannotChangeLayoutAndAllHiddenIsAllowed() {
         val state=HomeLayout.defaults()
@@ -55,8 +58,8 @@ class HomeLayoutTest {
     @Test fun daily60AppendsWithoutChangingSavedChoicesAndCanMoveHideRestore() {
         val old=HomeLayout(listOf("story","planner","map","schedule","watermark"),setOf("map","story"))
         val upgraded=old.normalized()
-        assertEquals(old.order,upgraded.order.dropLast(1));assertEquals("daily60",upgraded.order.last())
-        assertEquals(old.hidden,upgraded.hidden)
+        assertEquals(old.order-"story",upgraded.order.dropLast(2));assertEquals(listOf("daily60","sync"),upgraded.order.takeLast(2))
+        assertEquals(old.hidden-"story",upgraded.hidden)
         assertFalse("daily60" in upgraded.hide("daily60",true).visible())
         assertTrue("daily60" in upgraded.hide("daily60",true).hide("daily60",false).visible())
         assertEquals("daily60",upgraded.move("daily60",-5).order.first())

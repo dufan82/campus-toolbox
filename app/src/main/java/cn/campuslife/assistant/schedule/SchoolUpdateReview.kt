@@ -15,7 +15,7 @@ object SchoolUpdateReview {
         val semester=plan.data.semester ?: return ""
         fun weeks(c:Course)=(c.startWeek..c.endWeek).filter {c.occurs(it) &&
             !semester.startMonday.plusWeeks((it-1).toLong()).plusDays((c.weekday-1).toLong()).isBefore(today)}
-        fun times(cs:List<Course>)=cs.map {"周${"一二三四五六日"[it.weekday-1]} · 第${it.startPeriod}–${it.endPeriod}节"}.distinct().joinToString("；")
+        fun times(cs:List<Course>)=cs.map {"周${"一二三四五六日"[it.weekday-1]} · ${schoolRange(it.startPeriod, it.endPeriod)}"}.distinct().joinToString("；")
         fun values(cs:List<Course>,field:(Course)->String)=cs.map {field(it).ifBlank {"未填写"}}.distinct().joinToString("、")
         return SchoolCheckHistory.boundedDetails(plan.differences.joinToString("\n\n") {d->
             val before=d.local.filter {weeks(it).isNotEmpty()};val after=d.school.filter {weeks(it).isNotEmpty()}

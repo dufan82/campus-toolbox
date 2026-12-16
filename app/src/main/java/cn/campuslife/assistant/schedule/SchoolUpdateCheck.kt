@@ -28,7 +28,7 @@ object SchoolUpdateCheck {
         }
         require(confirmedLegacy.isEmpty()) {"首次导入不能确认旧课程来源。"}
         require(snapshot.data.courses.isEmpty() && snapshot.registry == SchoolRegistry()) { "本地存在课程或保护记录，请先核对学期设置。" }
-        require(snapshot.data.periods == ScheduleData().periods || snapshot.data.periods == school.periods) { "本地节次已调整，请先核对学期和节次设置。" }
+        require(snapshot.data.periods == ScheduleData().periods || snapshot.data.periods == (1..12).map { SchedulePeriod("第${it}节") } || snapshot.data.periods == school.periods) { "本地节次已调整，请先核对学期和节次设置。" }
         val empty = school.copy(courses = emptyList())
         return SchoolCheckPreview(SchoolAutoMerge.plan(ScheduleSnapshot(empty, SchoolRegistry()), school, today), true)
     }

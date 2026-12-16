@@ -64,8 +64,8 @@ class UpdateScreenTest {
                 assertTrue("Update must be above the poem on the first screen", bannerBounds.bottom <= poemBounds.top)
             }
             instrumentation.runOnMainSync { views().first { it.tag == "app_update_banner" }.performClick() }
-            await { views().filterIsInstance<Button>().any { it.text.toString() == "稍后再说" } }
-            instrumentation.runOnMainSync { views().filterIsInstance<Button>().first { it.text.toString() == "稍后再说" }.performClick() }
+            await { views().filterIsInstance<Button>().any { it.text.toString() == "不再提示此版本" } }
+            instrumentation.runOnMainSync { views().filterIsInstance<Button>().first { it.text.toString() == "不再提示此版本" }.performClick() }
             await { context.getSharedPreferences("updates-v1", 0).getLong("ignored", 0) == nextCode }
             scenario.recreate()
             instrumentation.waitForIdleSync()

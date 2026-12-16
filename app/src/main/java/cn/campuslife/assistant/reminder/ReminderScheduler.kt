@@ -79,13 +79,13 @@ class ReminderScheduler(context: Context) {
         if(notificationBlockedReason()!=null) return false
         val title=state.countdowns.find { it.id==request.itemId }?.title
         if(title==null) return false
-        val launch=PendingIntent.getActivity(context,0,Intent(context,PlannerActivity::class.java)
+        val launch=PendingIntent.getActivity(context,0,Intent(context,cn.campuslife.assistant.ui.MainActivity::class.java)
             .setData(Uri.parse("campus-planner://open/${request.identity}"))
-            .putExtra("tab",1)
+            
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val generic=Notification.Builder(context,CHANNEL).setSmallIcon(cn.campuslife.assistant.R.drawable.ic_notification)
-            .setContentTitle("校伴提醒").setContentText("打开查看倒计时").build()
+            .setContentTitle("校伴提醒").setContentText("有一条已设置的提醒").build()
         val notification=Notification.Builder(context,CHANNEL).setSmallIcon(cn.campuslife.assistant.R.drawable.ic_notification)
             .setContentTitle("倒计时提醒").setContentText(title)
             .setContentIntent(launch).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)

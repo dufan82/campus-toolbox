@@ -10,7 +10,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
-import cn.campuslife.assistant.planner.*
+import cn.campuslife.assistant.journal.SuccessJournalActivity
 import cn.campuslife.assistant.schedule.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -27,7 +27,7 @@ class V160PreviewTest {
             Build.HARDWARE in setOf("ranchu", "goldfish"))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val stores = listOf(ScheduleStore.FILE_NAME, "planner-v1.json")
+        val stores = listOf(ScheduleStore.FILE_NAME)
             .flatMap { name -> listOf("", ".bak", ".new").map { File(context.filesDir, name + it) } }
         val backup = stores.associateWith { if (it.isFile) it.readBytes() else null }
         val folder = File(context.filesDir, "v160-previews").apply { mkdirs() }
@@ -38,8 +38,6 @@ class V160PreviewTest {
                 Course("90000000-0000-4000-8000-000000000001", "数字影像基础", "测试教师", "实训楼 301", 1, 1, 2, 1, 20, WeekPattern.EVERY, null),
                 Course("90000000-0000-4000-8000-000000000002", "交互设计", "测试教师", "机房 202", 3, 3, 4, 1, 20, WeekPattern.EVERY, null)))
             ScheduleStore(context).commit(ScheduleStore(context).load(), schedule)
-            PlannerStore(context).write(PlannerState(
-                countdowns = listOf(CountdownItem("90000000-0000-4000-8000-000000000004", "寒假计划", LocalDate.now().plusDays(60)))))
             fun capture(name: String, type: Class<out Activity>, ready: (Activity) -> Boolean) {
                 ActivityScenario.launch<Activity>(Intent(context, type)).use { scenario ->
                     var loaded = false
@@ -55,9 +53,9 @@ class V160PreviewTest {
                     finally { bitmap.recycle() }
                 }
             }
-            capture("home", cn.campuslife.assistant.ui.MainActivity::class.java) { it.window.decorView.findViewWithTag<View>("home_tool_schedule") != null }
+            capture("home", cn.campuslife.assistant.ui.MainActivity::class.java) { it.window.decorView.findViewWithTag<View>("home_next_lesson") != null }
             capture("schedule", ScheduleActivity::class.java) { hasReadyButton(it.window.decorView, "管理") }
-            capture("planner", PlannerActivity::class.java) { hasReadyButton(it.window.decorView, "新增倒计时") }
+            capture("journal", SuccessJournalActivity::class.java) { hasReadyButton(it.window.decorView, "写一件") }
         } finally {
             backup.forEach { (file, bytes) -> if (bytes == null) file.delete() else file.writeBytes(bytes) }
         }

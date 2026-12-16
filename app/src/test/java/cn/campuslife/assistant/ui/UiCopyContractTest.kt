@@ -23,9 +23,16 @@ class UiCopyContractTest {
         lacks("ui/StylePanel.kt", "保证完整显示", "按原照片方向和尺寸生成新图片")
     }
 
+    @Test fun journalReplacesLegacyCountdownSurfaces() {
+        has("journal/SuccessJournalActivity.kt", "成功日记", "写一件", "往日")
+        lacks("journal/SuccessJournalActivity.kt", "旧倒数日", "PlannerActivity")
+        val manifest = File(root, "app/src/main/AndroidManifest.xml").readText(Charsets.UTF_8)
+        assertFalse(manifest.contains(".planner.PlannerActivity"))
+        assertTrue(manifest.contains(".reminder.PlannerReminderReceiver"))
+        assertTrue(manifest.contains(".reminder.PlannerRescheduleReceiver"))
+    }
+
     @Test fun normalPagesOmitDeveloperNarrationAndSlogans() {
-        has("planner/PlannerActivity.kt", "暂无倒数日")
-        lacks("planner/PlannerActivity.kt", "记住重要的日子，不用一直惦记", "日期支持点选")
         lacks("map/CampusMapActivity.kt", "local.properties", "重新构建", "虚假的定位图", "不会自动重复请求")
         lacks("batch/BatchWatermarkActivity.kt", "不一次加载整批原图", "预览暂时释放以留出内存", "更改仅用于批量模块")
         lacks("update/UpdateActivity.kt", "本仓库的正式Release", "取消不影响其他功能")
@@ -37,7 +44,7 @@ class UiCopyContractTest {
         has("ui/WatermarkActivity.kt", "本机可用内存不足", "文件访问或保存权限不足")
         has("map/CampusMapActivity.kt", "查询超时，请检查网络后重试。", "未授予定位，仍可搜索和浏览校园地点。")
         has("schedule/ScheduleActivity.kt", "确认删除这条课程记录？", "与以下课程有重叠")
-        has("planner/PlannerActivity.kt", "删除后同时取消它的提醒。", "通知权限未授予")
+        has("journal/SuccessJournalActivity.kt", "删除这条记录？", "确认删除")
         has("update/UpdateActivity.kt", "请允许校伴安装应用，以继续更新。", "安装包未通过校验，请重新下载")
         has("express/ExpressActivity.kt", "可发起跳转不代表已到达取件页")
     }

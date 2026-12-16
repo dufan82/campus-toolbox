@@ -13,7 +13,7 @@ object SchoolCheckHistory {
             val week=Math.floorDiv(java.time.temporal.ChronoUnit.DAYS.between(semester.startMonday,today),7L).toInt()+1
             if(week !in 1..semester.totalWeeks)return "当前日期不在该学期内"
             return data.courses.filter {it.occurs(week)}.sortedWith(compareBy<Course> {it.weekday}.thenBy {it.startPeriod}.thenBy {it.name})
-                .joinToString("\n") {c->"${semester.startMonday.plusWeeks((week-1).toLong()).plusDays((c.weekday-1).toLong())} · ${c.name} · ${c.classroom.ifBlank {"教室未填"}} · 第${c.startPeriod}–${c.endPeriod}节 · ${c.teacher}"}
+                .joinToString("\n") {c->"${semester.startMonday.plusWeeks((week-1).toLong()).plusDays((c.weekday-1).toLong())} · ${c.name} · ${c.classroom.ifBlank {"教室未填"}} · ${schoolRange(c.startPeriod, c.endPeriod)} · ${c.teacher}"}
                 .ifBlank {"本周没有返回课程"}
         }
         return boundedDetails("读取来源：教务周课表接口（jw-api.fjpit.com）\n核对日期：$today\n\n学校接口返回（本周）：\n${rows(school)}\n\n本机课表（检查时）：\n${rows(local)}")
@@ -35,7 +35,7 @@ object SchoolCheckHistory {
                 if (weeks.isEmpty()) null else {
                     fun date(w: Int) = semester.startMonday.plusWeeks((w-1).toLong()).plusDays((c.weekday-1).toLong())
                     "${c.name} · ${c.classroom.ifBlank { "教室未填" }} · ${c.teacher.ifBlank { "教师未填" }} · " +
-                        "周${c.weekday} 第${c.startPeriod}–${c.endPeriod}节 · 第${weeks.joinToString(",")}周（${date(weeks.first())}至${date(weeks.last())}）"
+                        "周${c.weekday} ${schoolRange(c.startPeriod, c.endPeriod)} · 第${weeks.joinToString(",")}周（${date(weeks.first())}至${date(weeks.last())}）"
                 }
             }
             // Do not distinct(): duplicate occurrences are real multiset differences.
@@ -69,7 +69,7 @@ object SchoolCheckHistory {
             val lines=unique.take(12).joinToString("\n") {
                 listOf("${it.date.monthValue}月${it.date.dayOfMonth}日",it.name,
                     it.classroom.ifBlank {"教室未填"},it.teacher.takeIf {name->name.isNotBlank()},
-                    "第${it.startPeriod}–${it.endPeriod}节").filterNotNull().joinToString(" · ")
+                    "${schoolRange(it.startPeriod, it.endPeriod)}").filterNotNull().joinToString(" · ")
             }
             return label+"\n"+lines+if(unique.size>12) "\n另${unique.size-12}次课程" else ""
         }

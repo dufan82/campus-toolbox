@@ -10,7 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import cn.campuslife.assistant.data.LocalStore
 import cn.campuslife.assistant.image.PhotoLoader
-import cn.campuslife.assistant.planner.*
+import cn.campuslife.assistant.journal.SuccessJournalActivity
 import cn.campuslife.assistant.schedule.*
 import cn.campuslife.assistant.ui.*
 import cn.campuslife.watermark.*
@@ -27,7 +27,7 @@ class NativeRedesignCaptureTest {
     @Test fun captureActualNativeScreens() {
         assumeTrue(Build.HARDWARE in setOf("ranchu","goldfish"))
         val inst=InstrumentationRegistry.getInstrumentation();val ctx=inst.targetContext
-        val originals=listOf("schedule-v1.json","schedule-v1.json.bak","schedule-v1.json.new","planner-v1.json","planner-v1.json.bak","planner-v1.json.new").associate { name ->
+        val originals=listOf("schedule-v1.json","schedule-v1.json.bak","schedule-v1.json.new").associate { name ->
             val f=File(ctx.filesDir,name);name to if(f.isFile) f.readBytes() else null
         }
         val store=LocalStore(ctx);val config=store.config();val profile=store.profile();val oldDraft=store.draftName()
@@ -44,10 +44,6 @@ class NativeRedesignCaptureTest {
                 course(803,"字体和版式设计","实训3楼401",3,3,4),course(804,"视觉设计项目制作","实训3楼302",4,1,2),
                 course(805,"体育","体育馆",1,7,8),course(806,"数字绘画","实训2楼301",3,7,8)))
             File(ctx.filesDir,"schedule-v1.json").writeText(ScheduleStore.encode(data).toString())
-            PlannerStore(ctx).write(PlannerState(countdowns=listOf(
-                CountdownItem(PlannerRules.newId(),"体测",now.plusDays(12)),
-                CountdownItem(PlannerRules.newId(),"生日",now.plusDays(37),yearly=true),
-                CountdownItem(PlannerRules.newId(),"跨年",now.plusDays(54),yearly=true))))
             val input=File(ctx.getExternalFilesDir("verification"),"sample.jpg")
             if(input.isFile) input.copyTo(photo,overwrite=true) else Bitmap.createBitmap(600,900,Bitmap.Config.ARGB_8888).apply {
                 eraseColor(Color.rgb(183,207,224));photo.outputStream().use { compress(Bitmap.CompressFormat.JPEG,95,it) };recycle()
@@ -56,7 +52,7 @@ class NativeRedesignCaptureTest {
             store.saveConfig(EditorConfig(enabled=setOf(FieldKey.CLASS_NAME,FieldKey.NAME)))
             capture(MainActivity::class.java,"首页")
             capture(ScheduleActivity::class.java,"课程表")
-            capture(PlannerActivity::class.java,"倒数日")
+            capture(SuccessJournalActivity::class.java,"成功日记")
             capture(SettingsActivity::class.java,"我的")
             ActivityScenario.launch(WatermarkActivity::class.java).use { scenario ->
                 var ready=false

@@ -8,7 +8,6 @@ import android.graphics.RectF
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
@@ -22,13 +21,11 @@ internal class Daily60ZoomView(context:Context,private val bitmap:Bitmap,private
     private var base=1f;private var scale=1f;private var left=0f;private var top=0f
     private var ready=false
     internal val zoom get()=scale/base
-    private val pinch=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
-        override fun onScale(detector:ScaleGestureDetector):Boolean {zoomAt(detector.scaleFactor,detector.focusX,detector.focusY);return true}
-    })
+    private var span=0f
     private val gestures=GestureDetector(context,object:GestureDetector.SimpleOnGestureListener(){
         override fun onDown(event:MotionEvent)=true
         override fun onScroll(first:MotionEvent?,last:MotionEvent,dx:Float,dy:Float):Boolean {
-            if(!pinch.isInProgress){left-=dx;top-=dy;clamp()};return true
+            if(span==0f && last.pointerCount==1){left-=dx;top-=dy;clamp()};return true
         }
         override fun onDoubleTap(event:MotionEvent):Boolean {
             val fitWidth=width.toFloat()/bitmap.width
@@ -65,7 +62,15 @@ internal class Daily60ZoomView(context:Context,private val bitmap:Bitmap,private
     }
     override fun onDraw(canvas:Canvas) {super.onDraw(canvas);rect.set(left,top,left+bitmap.width*scale,top+bitmap.height*scale);canvas.drawBitmap(bitmap,null,rect,paint)}
     override fun onTouchEvent(event:MotionEvent):Boolean {
-        pinch.onTouchEvent(event);gestures.onTouchEvent(event)
+        if(event.pointerCount==2 && (event.actionMasked==MotionEvent.ACTION_POINTER_DOWN || event.actionMasked==MotionEvent.ACTION_MOVE)) {
+            val dx=event.getX(1)-event.x
+            val dy=event.getY(1)-event.y
+            val distance=kotlin.math.hypot(dx,dy)
+            if(ready && span>1f && distance>1f && event.actionMasked==MotionEvent.ACTION_MOVE)
+                zoomAt(distance/span,event.x+dx/2,event.y+dy/2)
+            span=distance
+        } else span=0f
+        gestures.onTouchEvent(event)
         if(event.actionMasked==MotionEvent.ACTION_UP)performClick()
         return true
     }

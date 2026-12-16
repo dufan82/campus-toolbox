@@ -32,6 +32,12 @@ class SettingsActivity : Activity() {
         val common=Ui.card(this).apply { setPadding(Ui.dp(context,16),0,Ui.dp(context,12),0) }
         common.addView(item("user","水印资料","只填写需要展示的信息","settings_profile") { open(ProfileActivity::class.java) })
         common.addView(item("layout","首页布局","排序、隐藏和恢复工具","settings_layout") { startActivity(Intent(this,ToolManagementActivity::class.java).putExtra("manage",true)) })
+        val display=getSharedPreferences("home_layout_v1",MODE_PRIVATE)
+        common.addView(android.widget.Switch(this).apply {
+            text="首页显示诗词";setTextColor(Ui.ink);textSize=15f;minimumHeight=Ui.dp(context,52)
+            isChecked=display.getBoolean("show_poem",true)
+            setOnCheckedChangeListener { _,value -> display.edit().putBoolean("show_poem",value).apply() }
+        },LinearLayout.LayoutParams(-1,-2))
         common.addView(item("package","快递入口设置","查看和调整已有链接","settings_express") { open(ExpressActivity::class.java) })
         common.addView(item("calendar","课表设置","","settings_schedule") {
             startActivity(Intent(this, cn.campuslife.assistant.schedule.ScheduleActivity::class.java).putExtra("schedule.settings", true))
@@ -40,7 +46,7 @@ class SettingsActivity : Activity() {
         val app=Ui.card(this).apply { setPadding(Ui.dp(context,16),0,Ui.dp(context,12),0) }
         app.addView(item("refresh","检查更新",BuildConfig.VERSION_NAME,"settings_update") { startActivity(Intent(this,UpdateActivity::class.java).putExtra("manual",true)) })
         app.addView(item("shield","隐私说明","","settings_privacy") {
-            AlertDialog.Builder(this).setTitle("资料留在本机").setMessage("照片和水印在本机处理，课程表与日期本地保存。地图按需联网、点击定位后申请权限。学校登录和更新检查使用原有官方服务，不上传你的照片或课表。仅主动开启每日课表同步后，登录Token才会通过Android Keystore与AES-GCM加密保存在本机；不保存密码或其他应用的Cookie，关闭同步或退出登录会清除该Token。")
+            AlertDialog.Builder(this).setTitle("资料留在本机").setMessage("照片和水印在本机处理，课程表与成功日记本地保存。地图按需联网、点击定位后申请权限。学校登录和更新检查使用原有官方服务，不上传你的照片或课表。学校登录只用于学校认证与课表检查。每日检查经授权后用本机密钥加密保存会话，关闭或退出时清除。密码由系统密码管理器管理，需在系统中删除。每日60秒联网获取简报并在本机缓存。")
                 .setPositiveButton("知道了",null).show()
         })
         app.addView(item("info","关于校伴","","settings_about") { Brand.showAbout(this) })

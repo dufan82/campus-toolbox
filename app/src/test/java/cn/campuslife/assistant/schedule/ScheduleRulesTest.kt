@@ -79,8 +79,12 @@ class ScheduleRulesTest {
         assertThrows(IllegalArgumentException::class.java) { data().add(course()).copy(semester = Semester(monday, 5)).checked() }
     }
 
-    @Test fun customPeriodTimesMustBePairedOrderedAndNeverInventedByDefault() {
-        assertTrue(data().periods.all { it.start == null && it.end == null })
+    @Test fun customPeriodTimesMustBePairedOrderedAndRespectOfficialDefaults() {
+        assertEquals("08:30 09:20 10:25 11:15 12:10 13:05 14:00 14:50 15:55 16:45 18:30 19:15",
+            data().periods.joinToString(" ") { it.start.toString() })
+        assertEquals("09:15 10:05 11:10 12:00 12:55 13:50 14:45 15:35 16:40 17:30 19:15 20:00",
+            data().periods.joinToString(" ") { it.end.toString() })
+        assertNull(data().copy(periods=listOf(SchedulePeriod("自定"))).checked().periods.single().start)
         val period = SchedulePeriod("实验课", LocalTime.of(8, 30), LocalTime.of(9, 15))
         assertEquals(period, data().copy(periods = listOf(period)).checked().periods.single())
         assertThrows(IllegalArgumentException::class.java) { data().copy(periods = listOf(period.copy(end = null))).checked() }

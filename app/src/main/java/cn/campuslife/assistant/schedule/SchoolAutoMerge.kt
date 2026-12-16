@@ -31,7 +31,7 @@ object SchoolAutoMerge {
     fun plan(snapshot: ScheduleSnapshot, school: ScheduleData, today: LocalDate): SchoolAutoPlan {
         val local = snapshot.data.checked(); school.checked()
         require(local.semester != null && local.semester == school.semester) { "学期不一致，原课表未改" }
-        require(local.periods == school.periods) { "作息不一致，原课表未改" }
+        require(local.periods.sameClockAs(school.periods)) { "作息不一致，原课表未改" }
         val registry = snapshot.registry
         val managed = registry.managed.filter { (id, c) -> local.courses.find { it.id == id } == c && id !in registry.protectedIds }
         val semester = local.semester

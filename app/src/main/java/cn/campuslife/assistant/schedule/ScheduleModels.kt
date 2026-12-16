@@ -27,7 +27,7 @@ data class Course(
 
 data class ScheduleData(
     val semester: Semester? = null,
-    val periods: List<SchedulePeriod> = (1..12).map { SchedulePeriod("第${it}节") },
+    val periods: List<SchedulePeriod> = campusPeriods.toList(),
     val courses: List<Course> = emptyList()
 ) {
     fun checked() = apply {

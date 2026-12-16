@@ -3,19 +3,16 @@ package cn.campuslife.assistant.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
-import android.content.res.ColorStateList
-import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams as RowParams
+import java.time.LocalDateTime
+import java.time.ZoneId
 import cn.campuslife.assistant.express.*
-import cn.campuslife.assistant.map.CampusMapActivity
 import cn.campuslife.assistant.home.*
-import cn.campuslife.assistant.schedule.DailySchoolSync
-import cn.campuslife.assistant.schedule.DailySyncPreferences
+import cn.campuslife.assistant.schedule.*
 import cn.campuslife.assistant.update.*
 import android.os.Handler
 import android.os.Looper
@@ -30,7 +27,7 @@ class MainActivity : Activity() {
     private val syncPrefs by lazy { getSharedPreferences(DailySyncPreferences.NAME,MODE_PRIVATE) }
     private val syncRefresh=Runnable { loadNextLesson() }
     private val syncListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
-        if(key=="success" || key=="result") {
+        if(resumed && (key=="success" || key=="result" || key=="enabled")) {
             toolsBody.removeCallbacks(syncRefresh)
             toolsBody.post(syncRefresh)
         }
@@ -38,75 +35,115 @@ class MainActivity : Activity() {
     private var layoutTicket=0
     private var updateTicket=0
     private var availableUpdate: UpdatePackage?=null
-    private var nextLesson: HomeLesson?=null
-    private var nextLessonData: cn.campuslife.assistant.schedule.ScheduleData?=null
+    private lateinit var lessonCard: HomeCourseCard
+    private lateinit var poemHeader: LinearLayout
     private var lessonTicket=0
-    private var lessonDate: java.time.LocalDate?=null
+    private var resumed=false
+    private var shownData:ScheduleData?=null
+    private var autoState: DailySyncState?=null
+    private var lastCheck: SchoolCheckRecord?=null
+    private val minuteTick=Runnable { if(resumed) renderLesson() }
     private var syncNeedsLogin=false
     private lateinit var poemText: android.widget.TextView
     private lateinit var poemCredit: android.widget.TextView
     private var poemDialog: android.app.Dialog?=null
     private var poemBusy=false
+    private fun dp(d:Int)=Ui.dp(this,d)
+    private val widthDp get()=resources.configuration.screenWidthDp
+    private val shortScreen get()=HomeViews.shortScreen(this)
+    private val inset get()=if(widthDp<360) 12 else 16
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(cn.campuslife.assistant.R.style.AppTheme)
         super.onCreate(savedInstanceState)
         val root=Ui.page(this)
-        val content=Ui.column(this).apply { setPadding(Ui.dp(context,20),Ui.dp(context,12),Ui.dp(context,20),Ui.dp(context,16)) }
-        root.addView(content,LinearLayout.LayoutParams(-1,-2))
+        root.setBackgroundColor(HomeViews.paper)
+        window.statusBarColor=HomeViews.paper
+        root.gravity=Gravity.CENTER_HORIZONTAL
+        val columnWidth=if(widthDp>560) dp(560) else -1
         updateSlot=Ui.column(this).apply {
             visibility=View.GONE
-            setPadding(0,0,0,Ui.dp(context,8))
+            setPadding(dp(inset),dp(6),dp(inset),0)
         }
-        content.addView(updateSlot,LinearLayout.LayoutParams(-1,-2))
-        val header=Ui.column(this).apply { tag="home_poem";minimumHeight=Ui.dp(context,52) }
-        val poem=Ui.column(this).apply {
-            tag="home_poem_content";isClickable=true;isFocusable=true;minimumHeight=Ui.dp(context,48)
-            setPadding(0,0,0,Ui.dp(context,3))
-            setOnClickListener { showPoem() }
+        root.addView(updateSlot,RowParams(columnWidth,-2))
+        val content=Ui.column(this).apply {
+            setPadding(dp(inset),dp(if(shortScreen) 4 else 12),dp(inset),dp(if(shortScreen) 12 else 24))
         }
-        val current=cn.campuslife.assistant.poetry.PoemSession.peek()
-        poemText=Ui.text(this,current?.text.orEmpty(),14.5f).apply {tag="home_poem_text";setLineSpacing(Ui.dp(context,3).toFloat(),1f)}
-        poemCredit=Ui.text(this,current?.credit.orEmpty(),10.5f,Ui.muted).apply {tag="home_poem_credit";gravity=Gravity.END;textAlignment=View.TEXT_ALIGNMENT_VIEW_END}
-        val poemLine=Ui.row(this)
-        poemLine.addView(poemText,LinearLayout.LayoutParams(0,-2,1f).apply {marginEnd=Ui.dp(this@MainActivity,8)})
-        poemLine.addView(Ui.iconButton(this,"settings","设置") { settings() },LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)))
-        poem.addView(poemLine,LinearLayout.LayoutParams(-1,-2));poem.addView(poemCredit,LinearLayout.LayoutParams(-1,-2))
-        header.addView(poem,LinearLayout.LayoutParams(-1,-2))
-        content.addView(header);content.addView(Ui.space(this,8))
-        val quick=Ui.row(this).apply { background=Ui.shape(context,Color.WHITE,16,Ui.line) }
-        val launcher=ExpressLauncher(this,ExpressConfiguration(ExpressPreferences(this)))
-        ExpressCatalog.entries.forEachIndexed { index,entry ->
-            if(index>0) quick.addView(View(this).apply { setBackgroundColor(Ui.line) },LinearLayout.LayoutParams(Ui.dp(this,1),-1))
-            val tile=Ui.column(this).apply {
-                gravity=Gravity.CENTER;minimumHeight=Ui.dp(context,100);isClickable=true;isFocusable=true
-                tag="shortcut_${entry.id}";contentDescription=entry.title
-                setPadding(Ui.dp(context,4),Ui.dp(context,16),Ui.dp(context,4),Ui.dp(context,16))
-                background=RippleDrawable(ColorStateList.valueOf(0x2235b6a0),Ui.shape(context,Color.WHITE,16),null)
-                setOnClickListener {
-                    val result=launcher.launch(entry.id)
-                    if(result.candidate==null || result.candidate.kind==RouteKind.APP_HOME) AlertDialog.Builder(this@MainActivity)
-                        .setTitle(if(result.candidate==null) "未能打开" else "已回退到应用首页").setMessage(result.message)
-                        .setPositiveButton("知道了",null).setNeutralButton("入口设置") { _,_->open(ExpressActivity::class.java) }.show()
-                }
-            }
-            val badge=ImageView(this).apply {
-                setImageDrawable(ToolGlyph(context,listOf("package","qr","bag")[index],Ui.ink))
-                setPadding(Ui.dp(context,10),Ui.dp(context,10),Ui.dp(context,10),Ui.dp(context,10))
-                background=Ui.shape(context,when(index){0->Ui.tealTint;1->Ui.orangeTint;else->Ui.pale},12)
-                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            tile.addView(badge,LinearLayout.LayoutParams(Ui.dp(this,44),Ui.dp(this,44)));tile.addView(Ui.space(this,10))
-            tile.addView(Ui.text(this,entry.title,13f).apply { gravity=Gravity.CENTER;maxLines=2 })
-            quick.addView(tile,LinearLayout.LayoutParams(0,-2,1f))
+        val scroll=Ui.scroll(this,content).apply { isVerticalScrollBarEnabled=false;tag="home_scroll" }
+        root.addView(scroll,RowParams(columnWidth,0,1f))
+        addMasthead(content)
+        lessonCard=HomeCourseCard(this).apply {
+            setOnClickListener { ToolNavigation.open(this@MainActivity,"schedule") }
         }
-        content.addView(quick)
-        toolsBody=Ui.column(this).apply { setPadding(Ui.dp(context,20),0,Ui.dp(context,20),Ui.dp(context,24));tag="home_tools" }
-        root.addView(Ui.scroll(this,toolsBody),LinearLayout.LayoutParams(-1,0,1f))
+        content.addView(lessonCard,RowParams(-1,-2))
+        content.addView(Ui.space(this,if(shortScreen) 14 else 21))
+        content.addView(HomeViews.heading(this,"快递服务"))
+        content.addView(Ui.space(this,if(shortScreen) 8 else 12))
+        content.addView(expressRow())
+        content.addView(Ui.space(this,if(shortScreen) 3 else 11))
+        toolsBody=Ui.column(this).apply {tag="home_tools"}
+        content.addView(toolsBody)
         root.addView(Ui.bottomNavigation(this,"home"))
         renderTools()
-        // After the first layout; all network and preference reads stay off the UI thread.
-        root.post { if (!isDestroyed) loadPoem() }
     }
+
+    private fun addMasthead(content:LinearLayout) {
+        val title=Ui.row(this)
+        title.addView(Ui.text(this,"校伴",30f,HomeViews.navy,true).apply {
+            tag="brand_name";letterSpacing=.02f;setPadding(dp(3),0,0,0)
+        },RowParams(0,-2,1f))
+        title.addView(Ui.iconButton(this,"home_settings","设置") { settings() }.apply {
+            tag="home_settings"
+        },RowParams(dp(48),dp(48)))
+        content.addView(title)
+        poemHeader=Ui.column(this).apply {
+            tag="home_poem";visibility=View.GONE
+            setPadding(dp(4),0,dp(5),0)
+        }
+        val poem=Ui.column(this).apply {
+            tag="home_poem_content";isClickable=true;isFocusable=true;minimumHeight=dp(if(shortScreen) 42 else 48)
+            setPadding(0,dp(3),0,dp(2))
+            setOnClickListener { loadPoem(true) }
+            setOnLongClickListener { showPoem();true }
+            androidx.core.view.ViewCompat.replaceAccessibilityAction(this,
+                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                "换一句",null)
+        }
+        val current=cn.campuslife.assistant.poetry.PoemSession.peek()
+        poemText=Ui.text(this,current?.text.orEmpty(),14.5f,HomeViews.muted).apply {
+            tag="home_poem_text"
+            letterSpacing=.04f
+        }
+        poemCredit=Ui.text(this,current?.credit.orEmpty(),10.5f,HomeViews.muted).apply {
+            tag="home_poem_credit";gravity=Gravity.END;textAlignment=View.TEXT_ALIGNMENT_VIEW_END
+        }
+        val verse=Ui.row(this)
+        verse.addView(poemText,RowParams(0,-2,1f))
+        verse.addView(HomeViews.icon(this,"sync",HomeViews.muted).apply { tag="home_change_poem" },
+            RowParams(dp(15),dp(15)).apply { marginStart=dp(8);marginEnd=dp(11) })
+        poem.addView(verse)
+        poem.addView(poemCredit,RowParams(-1,-2).apply { topMargin=dp(3) })
+        poemHeader.addView(poem)
+        content.addView(poemHeader)
+        content.addView(Ui.space(this,if(shortScreen) 5 else 9))
+    }
+
+    private fun expressRow():LinearLayout {
+        val quick=Ui.row(this)
+        val launcher=ExpressLauncher(this,ExpressConfiguration(ExpressPreferences(this)))
+        val icons=mapOf("pdd_packages" to "package","pdd_code" to "qr","douyin_orders" to "bag")
+        ExpressCatalog.entries.forEachIndexed { index,entry ->
+            val tile=HomeViews.shortcut(this,icons.getValue(entry.id),entry.id,entry.title) {
+                val result=launcher.launch(entry.id)
+                if(result.candidate==null || result.candidate.kind==RouteKind.APP_HOME) AlertDialog.Builder(this)
+                    .setTitle(if(result.candidate==null) "未能打开" else "已回退到应用首页").setMessage(result.message)
+                    .setPositiveButton("知道了",null).setNeutralButton("入口设置") { _,_->open(ExpressActivity::class.java) }.show()
+            }
+            quick.addView(tile,RowParams(0,-1,1f).apply { if(index>0) marginStart=dp(8) })
+        }
+        return quick
+    }
+
     private var dailyWarmPosted=false
     override fun onStart() {
         super.onStart()
@@ -123,12 +160,18 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if(::toolsBody.isInitialized) {
+            resumed=true
+            val show=getSharedPreferences("home_layout_v1",MODE_PRIVATE).getBoolean("show_poem",true)
+            poemHeader.visibility=if(show) View.VISIBLE else View.GONE
+            if(show) loadPoem()
             syncPrefs.registerOnSharedPreferenceChangeListener(syncListener)
             reloadLayout();loadNextLesson();DailySchoolSync.onForeground(this)
             checkUpdate()
         }
     }
     override fun onPause() {
+        resumed=false;lessonTicket++
+        toolsBody.removeCallbacks(minuteTick)
         syncPrefs.unregisterOnSharedPreferenceChangeListener(syncListener)
         toolsBody.removeCallbacks(syncRefresh)
         super.onPause()
@@ -165,21 +208,34 @@ class MainActivity : Activity() {
     private fun loadNextLesson() {
         val ticket=++lessonTicket;val app=applicationContext;val reference=WeakReference(this)
         homePreviewIo.execute {
-            val sync=runCatching { cn.campuslife.assistant.schedule.DailySyncPreferences(app).read() }.getOrNull()
-            val result=runCatching { cn.campuslife.assistant.schedule.ScheduleStore(app).load() }
-            val data=result.getOrNull()
-            val today=java.time.LocalDate.now()
-            val upcoming=data?.let { HomeSchedulePreview.next(it,today,java.time.LocalTime.now()) }
-            Handler(Looper.getMainLooper()).post { reference.get()?.takeIf { !it.isDestroyed && it.lessonTicket==ticket }?.let {
-                val needsLogin=sync?.enabled==true && sync.result==cn.campuslife.assistant.schedule.SyncResult.NEEDS_LOGIN
-                val changed=it.syncNeedsLogin!=needsLogin || it.nextLesson!=upcoming || it.nextLessonData!=data || it.lessonDate!=today
-                it.syncNeedsLogin=needsLogin;it.nextLesson=upcoming;it.nextLessonData=data
-                it.lessonDate=today
-                // onResume still reloads every source; equal immutable results need no new Views.
-                if (changed) it.renderTools()
-            } }
+            val snapshot=runCatching {
+                val sync=DailySyncPreferences(app).read()
+                sync to SchoolCheckHistory.latest(sync,SchoolCheckHistoryStore(app).read())
+            }.getOrNull()
+            val data=runCatching { ScheduleStore(app).load() }.getOrNull()
+            Handler(Looper.getMainLooper()).post {
+                reference.get()?.takeIf { it.resumed && !it.isDestroyed && it.lessonTicket==ticket }?.let {
+                    it.autoState=snapshot?.first
+                    it.lastCheck=snapshot?.second
+                    it.shownData=data
+                    it.renderLesson()
+                }
+            }
         }
     }
+
+    private fun renderLesson() {
+        toolsBody.removeCallbacks(minuteTick)
+        toolsBody.postDelayed(minuteTick,60000L-System.currentTimeMillis()%60000L)
+        val now=LocalDateTime.now()
+        val check=HomeSchedulePreview.check(autoState,lastCheck,now.toLocalDate(),ZoneId.systemDefault())
+        if(syncNeedsLogin!=check.needsLogin) {
+            syncNeedsLogin=check.needsLogin
+            renderTools()
+        }
+        lessonCard.show(HomeSchedulePreview.card(shownData,now),check)
+    }
+
     private fun renderUpdateBanner() {
         updateSlot.removeAllViews()
         val update=availableUpdate
@@ -212,16 +268,35 @@ class MainActivity : Activity() {
             }.apply {tag="school_sync_login_needed"},LinearLayout.LayoutParams(-1,-2))
             toolsBody.addView(Ui.space(this,8))
         }
-        val heading=Ui.row(this)
-        heading.addView(Ui.text(this,"常用工具",17f,bold=true),LinearLayout.LayoutParams(0,-2,1f))
-        if(state.visible().size>1 && homeLayout!=null) heading.addView(Ui.text(this,"长按拖动",11f,Ui.muted))
-        heading.addView(Ui.textButton(this,"编辑") { startActivity(Intent(this,ToolManagementActivity::class.java).putExtra("manage",true)) }.apply { tag="home_manage" })
-        toolsBody.addView(heading);toolsBody.addView(Ui.space(this,8))
+        val heading=HomeViews.heading(this,"常用工具")
+        val ids=state.visible()
+        val actions=Ui.row(this)
+        fun action(label:String,key:String,click:()->Unit) = Ui.textButton(this,label,click).apply {
+            textSize=12f;setTextColor(HomeViews.muted)
+            tag=key
+            minimumWidth=dp(48)
+        }
+        actions.addView(action("编辑","home_manage") {
+            startActivity(Intent(this,ToolManagementActivity::class.java).putExtra("manage",true))
+        })
+        actions.addView(View(this).apply { setBackgroundColor(Ui.line) },RowParams(dp(1),dp(12)))
+        actions.addView(action("全部工具","home_all_tools") { open(ToolManagementActivity::class.java) }.apply {
+            setCompoundDrawablesRelative(null,null,ToolGlyph(context,"next",HomeViews.muted).apply {
+                setBounds(0,0,Ui.dp(context,13),Ui.dp(context,13))
+            },null)
+            setPadding(dp(10),0,dp(1),0)
+        })
+        val split=widthDp<290*resources.configuration.fontScale
+        val bar=if(split) Ui.column(this) else Ui.row(this)
+        bar.addView(heading,if(split) RowParams(-1,-2) else RowParams(0,-2,1f))
+        bar.addView(actions,RowParams(-2,-2).apply { if(split) gravity=Gravity.END })
+        toolsBody.addView(bar)
+        if(!shortScreen) toolsBody.addView(Ui.space(this,3))
         if(layoutError) {
             toolsBody.addView(Ui.text(this,"首页设置读取失败，临时显示默认布局；原设置未更改。",13f,Ui.muted).apply { tag="home_layout_error" })
             toolsBody.addView(Ui.button(this,"重试读取") { reloadLayout() })
-        } else if(homeLayout==null) { toolsBody.addView(Ui.text(this,"正在读取工具…",13f,Ui.muted));return }
-        if(state.visible().isEmpty()) toolsBody.addView(Ui.text(this,"还没有常用工具，点管理添加。",14f,Ui.muted))
+        } else if(homeLayout==null) return
+        if(ids.isEmpty()) toolsBody.addView(Ui.text(this,"点编辑，添加常用工具",14f,Ui.muted))
         val drag=ToolDrag { source,target ->
             if(savingLayout || layoutError) false else {
                 savingLayout=true
@@ -236,48 +311,22 @@ class MainActivity : Activity() {
                 true
             }
         }
-        state.visible().chunked(2).forEach { ids ->
-            val row=Ui.row(this).apply { gravity=Gravity.TOP }
-            ids.forEachIndexed { index,id ->
+        val cell=(minOf(widthDp,560)-2*inset-10)/2
+        val stacked=cell < (if(widthDp<390) 64 else 75)+78*resources.configuration.fontScale
+        ids.chunked(2).forEach { pair ->
+            val row=Ui.row(this)
+            pair.forEachIndexed { i,id ->
                 val tool=ToolCatalog.tools.single { it.id==id }
-                val tile=Ui.row(this).apply {
-                    minimumHeight=Ui.dp(context,86);isClickable=true;isFocusable=true
-                    setPadding(Ui.dp(context,12),Ui.dp(context,14),Ui.dp(context,8),Ui.dp(context,14))
-                    tag=if(id=="map") "open_campus_map" else "home_tool_$id";contentDescription=tool.title+"，"+tool.subtitle
-                    background=RippleDrawable(ColorStateList.valueOf(0x18172b49),Ui.shape(context,Color.WHITE,14,Ui.line),null)
-                    setOnClickListener { ToolNavigation.open(this@MainActivity,id) }
-                }
-                val badge=ImageView(this).apply { setImageDrawable(ToolGlyph(context,tool.glyph,Ui.ink));setPadding(Ui.dp(context,7),Ui.dp(context,7),Ui.dp(context,7),Ui.dp(context,7));background=Ui.shape(context,when(id) { "map"->Ui.tealTint;"watermark"->Ui.orangeTint;else->Ui.pale },11);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-                tile.addView(badge,LinearLayout.LayoutParams(Ui.dp(this,35),Ui.dp(this,35)).apply { marginEnd=Ui.dp(this@MainActivity,9) })
-                val title=when(id) { "schedule"->"课程表";else->tool.title }
-                val subtitle=when(id) { "map"->"搜楼栋、找位置";"schedule"->"查看本周安排";"watermark"->"选照片，加水印";else->tool.subtitle }
-                drag.bind(tile,id)
-                val labels=Ui.column(this);labels.addView(Ui.text(this,title,15f,bold=true));labels.addView(Ui.space(this,5));labels.addView(Ui.text(this,subtitle,11f,Ui.muted))
-                tile.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-                row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply { if(index==0) marginEnd=Ui.dp(this@MainActivity,10) })
+                val tile=HomeViews.tool(this,tool,stacked) { ToolNavigation.open(this,id) }
+                if(!layoutError) drag.bind(tile,id)
+                row.addView(tile,RowParams(0,-1,1f).apply { if(i!=0) marginStart=dp(10) })
             }
-            if(ids.size==1) row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
-            toolsBody.addView(row);toolsBody.addView(Ui.space(this,10))
+            if(pair.size==1) row.addView(View(this),RowParams(0,-1,1f).apply {marginStart=dp(10)})
+            toolsBody.addView(row)
+            if(pair.last()!=ids.last()) toolsBody.addView(Ui.space(this,if(shortScreen) 8 else 10))
         }
-        toolsBody.addView(Ui.textButton(this,"全部工具") { open(ToolManagementActivity::class.java) }.apply { tag="home_all_tools" },LinearLayout.LayoutParams(-1,-2))
-        toolsBody.addView(Ui.space(this,12))
-        val lesson=nextLesson
-        if(lesson!=null) {
-            val heading=Ui.row(this);heading.addView(Ui.text(this,"下次上课",17f,bold=true),LinearLayout.LayoutParams(0,-2,1f));heading.addView(Ui.textButton(this,"查看课表") { ToolNavigation.open(this,"schedule") });toolsBody.addView(heading)
-            val card=Ui.card(this).apply { tag="home_next_lesson";isClickable=true;isFocusable=true;setOnClickListener { ToolNavigation.open(this@MainActivity,"schedule") } }
-            val date=lesson.date;val today=java.time.LocalDate.now()
-            val day=when(date) { today->"今天";today.plusDays(1)->"明天";else->"${date.monthValue}月${date.dayOfMonth}日" }
-            val period=if(lesson.course.startPeriod==lesson.course.endPeriod) "第${lesson.course.startPeriod}节" else "第${lesson.course.startPeriod}–${lesson.course.endPeriod}节"
-            card.addView(Ui.text(this,"$day · $period",12f,Ui.muted));card.addView(Ui.space(this,10));card.addView(Ui.text(this,lesson.course.name,17f,bold=true));card.addView(Ui.space(this,8))
-            val start=nextLessonData?.periods?.getOrNull(lesson.course.startPeriod-1)?.start
-            val details=listOf(lesson.course.classroom.takeIf { it.isNotBlank() },start?.toString()).filterNotNull().joinToString(" · ")
-            if(details.isNotBlank()) card.addView(Ui.text(this,details,13f,Ui.muted))
-            toolsBody.addView(card)
-        } else {
-            toolsBody.addView(Ui.textButton(this,if(nextLessonData?.semester==null) "添加或导入课表" else "查看课程安排") { ToolNavigation.open(this,"schedule") },LinearLayout.LayoutParams(-1,-2))
-        }
-
     }
+
     private fun loadPoem(next:Boolean=false) {
         if(poemBusy)return
         poemBusy=true

@@ -53,16 +53,5 @@ AndroidX、Kotlin、JUnit 等依赖由 Gradle 按各自坐标获取，版本见�
 
 本地精选272条古诗词摘自[chinese-poetry/chinese-poetry](https://github.com/chinese-poetry/chinese-poetry/tree/b8594f81a89752241442f2ce267d6f66f96704ee)，固定来源版本，保留古代作者与作品署名，不包含现代译文或点评。数据库整理采用MIT，Copyright (c) 2016 JackeyGao；[完整条款](LICENSES/chinese-poetry-MIT.txt)另随APK置于`assets/licenses/chinese-poetry-MIT.txt`。来源、筛选与逐条校验见[POETRY_SOURCES.md](docs/POETRY_SOURCES.md)。这不是项目整体许可证。
 
-## 随记内容
-
-《背影》保留朱自清署名、1925年作品信息及[维基文库转录原文链接](https://zh.wikisource.org/wiki/背影)，仅收录公版原作，不含现代译注。未对照初刊影印本。
-
-其他精选的作者、来源、许可与核实程度见[SUIJI_CONTENT.md](docs/SUIJI_CONTENT.md)。除已具备全文许可的正文外，公开资产仅含独立介绍、必要短摘录和原文链接。用户提供的第一篇完整稿仅在本机显式启用的私人Debug预览，不进入Release。Eltrac《一个人的生日》完整文字正文现已按CC BY-SA 4.0收录，保留原文及许可链接，详见下节。
-
-历史12篇项目创作示例以原ID归档，供旧收藏继续阅读，不再列入新精选，不冒充学生投稿。项目整体许可证不变。
-
-## 随记完整版与简体字（本地修正）
-
-Eltrac《一个人的生日》完整文字版按作者站点声明的CC BY-SA 4.0收录，保留署名、原文及许可链接，不含配图；对应文本整理沿用该许可，不变更项目整体许可。《背影》改为简体字形。许可和来源随包保存在assets/licenses/suiji-content.txt，阅读页底部可打开许可。构建时使用官方OpenCC的Apache-2.0字典，App不添加转换库或字体。
-
-本地全文精选补充：平川（文心）《我的母亲：礼物》《我的母亲：最后的时光》原页采用[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，本项目当前按非商业阅读使用，保留署名和原文链接，整理版依同一许可提供；商业使用须另获许可。鲁迅《阿长与〈山海经〉》《五猖会》、朱自清《儿女》及丰子恺1927年《给我的孩子们》收录公版原作，不含现代注释或配图。逐篇出处及范围见[内容表](docs/SUIJI_CONTENT.md)，APK内附`assets/licenses/suiji-content.txt`。不改变整个项目的许可证。
+## 每日60秒
+在线来源 https://github.com/vikiboss/60s-static-host 和 https://60s.viki.moe/v2/60s?encoding=image-proxy ，日期图通过 cdn.jsdmirror.com 获取。图片并非随源码或安装包分发，缓存仅供用户查看。上游聚合内容的参赛展示和再分发授权尚未确认，录制前请获得许可或仅展示入口和操作控件。程序代码许可不代替第三方新闻图片授权。

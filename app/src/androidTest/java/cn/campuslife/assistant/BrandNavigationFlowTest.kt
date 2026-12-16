@@ -44,7 +44,7 @@ class BrandNavigationFlowTest {
             tap("settings");assertSame("Home must not destroy the existing settings tab",settings,awaitSuffix("SettingsActivity"));SystemClock.sleep(250)
             tap("home");assertSame(home,awaitSuffix("MainActivity"));SystemClock.sleep(250)
             repeat(3) {
-                inst.runOnMainSync {home!!.window.decorView.findViewWithTag<View>("home_tool_schedule").performClick()}
+                inst.runOnMainSync {home!!.window.decorView.findViewWithTag<View>("home_next_lesson").performClick()}
                 assertSame("The home tool must reuse the bottom-tab schedule",schedule,awaitSuffix("ScheduleActivity"));SystemClock.sleep(250)
                 tap("home");assertSame(home,awaitSuffix("MainActivity"));SystemClock.sleep(250)
             }

@@ -48,7 +48,7 @@ class PlannerRescheduleReceiver : BroadcastReceiver() {
         PlannerRuntime.execute {
             try {
                 val state=PlannerStore(context).read()
-                ReminderScheduler(context).reconcile(state,state,reset=true)
+                if(state.countdowns.isNotEmpty()) ReminderScheduler(context).reconcile(state,state,reset=true)
             } catch(error: Exception) {
                 // No map, photo, remote work or private logging from a broadcast.
             } finally { pending.finish() }

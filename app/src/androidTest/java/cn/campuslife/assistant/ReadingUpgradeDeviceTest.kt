@@ -15,7 +15,7 @@ import java.time.LocalDate
 
 /** Explicit old-version cover install on the disposable offline emulator; no real user records. */
 class ReadingUpgradeDeviceTest {
-    @Test fun coverInstallKeepsExistingBusinessBytesLoginAndOldLayoutWhileAppendingStory() {
+    @Test fun coverInstallKeepsExistingBusinessBytesLoginAndOldLayoutWhileRetiringStory() {
         val inst=InstrumentationRegistry.getInstrumentation()
         val phase=InstrumentationRegistry.getArguments().getString("compatibilityUpgradePhase")
         assumeTrue(phase in setOf("seed","verify"));assumeTrue(Build.HARDWARE in setOf("ranchu","goldfish"))
@@ -36,7 +36,7 @@ class ReadingUpgradeDeviceTest {
         } else {
             val before=JSONObject(snapshot.readText());val after=hashes();files.forEach {assertEquals(it,before.getString(it),after.getString(it))}
             val layout=HomeLayoutStore(app).load()
-            assertEquals(listOf("planner","map","schedule","watermark","story"),layout.order);assertEquals(setOf("map"),layout.hidden)
+            assertEquals(listOf("planner","map","schedule","watermark","daily60","sync"),layout.order);assertEquals(setOf("map"),layout.hidden)
             assertEquals("",DailySyncPreferences(app).read().details)
             assertEquals("Bearer reading-upgrade-offline-token",SchoolSyncVault(app).read()?.authorization)
             inst.runOnMainSync {assertTrue(CookieManager.getInstance().getCookie("https://m.fjpit.com").contains("reading_fixture_session=offline-only"))}

@@ -2,14 +2,11 @@ package cn.campuslife.assistant.planner
 
 import android.content.Context
 import cn.campuslife.assistant.data.AtomicJsonFile
-import cn.campuslife.assistant.reminder.ReminderScheduler
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalTime
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 
 /** The controller's AtomicJsonFile owns replacement/rollback. No fallback clears a bad document. */
 class PlannerStore(context: Context) {
@@ -62,35 +59,9 @@ class PlannerStore(context: Context) {
     }
 }
 
-/** One process-wide worker serializes UI mutations, broadcast delivery and alarm reconciliation. */
+
 object PlannerRuntime {
-    private val executor=Executors.newSingleThreadExecutor { runnable -> Thread(runnable,"planner-io") }
+    private val executor=java.util.concurrent.Executors.newSingleThreadExecutor { runnable -> Thread(runnable,"planner-io") }
     fun execute(block: ()->Unit) { executor.execute(block) }
 }
 
-class PlannerRepository private constructor(context: Context) {
-    private val context=context.applicationContext
-    private val store=PlannerStore(this.context)
-    /** Callbacks execute on planner-io; Activities explicitly post to the main thread. */
-    fun load(callback: (Result<PlannerState>)->Unit) = PlannerRuntime.execute {
-        val result=runCatching { store.read() }
-        result.getOrNull()?.let { runCatching { ReminderScheduler(context).reconcile(it,it) } }
-        callback(result)
-    }
-    fun change(transform: (PlannerState)->PlannerState, callback: (Result<PlannerState>)->Unit) = PlannerRuntime.execute {
-        callback(runCatching {
-            val old=store.read()
-            val changed=transform(old)
-            val identities=changed.todos.map { "todo/${it.id}" }.toSet()+changed.countdowns.map { "countdown/${it.id}" }
-            val next=changed.copy(delivered=changed.delivered.filterKeys { it in identities })
-            store.write(next)
-            // A scheduling/permission problem must never turn a successful save into an apparent failure.
-            runCatching { ReminderScheduler(context).reconcile(old,next) }
-            next
-        })
-    }
-    companion object {
-        private val instances=ConcurrentHashMap<String,PlannerRepository>()
-        fun get(context: Context): PlannerRepository = instances.getOrPut(context.applicationContext.filesDir.absolutePath) { PlannerRepository(context) }
-    }
-}

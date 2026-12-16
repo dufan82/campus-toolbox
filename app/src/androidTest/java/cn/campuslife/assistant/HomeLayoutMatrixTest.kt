@@ -31,6 +31,14 @@ class HomeLayoutMatrixTest {
                 scenario.onActivity { activity ->
                     for(id in listOf("pdd_packages","pdd_code","douyin_orders")) {
                         val tile=activity.window.decorView.findViewWithTag<View>("shortcut_$id")
+                        // In landscape the full course card now comes before the shortcuts.
+                        if(landscape) {
+                            val scroll=activity.window.decorView.findViewWithTag<android.widget.ScrollView>("home_scroll")
+                            val bounds=Rect()
+                            tile.getDrawingRect(bounds)
+                            scroll.offsetDescendantRectToMyCoords(tile,bounds)
+                            scroll.scrollTo(0,bounds.top)
+                        }
                         val rect=Rect();assertTrue(tile.getGlobalVisibleRect(rect))
                         assertEquals("Express tile $id must not be clipped",tile.height,rect.height())
                         assertEquals(tile.width,rect.width());assertTrue(tile.isClickable && tile.isEnabled)

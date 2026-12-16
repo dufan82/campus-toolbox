@@ -63,16 +63,18 @@ class NavigationRenderPerformanceTest {
         val prefs = context.getSharedPreferences("home_layout_v1", android.content.Context.MODE_PRIVATE)
         val previous = prefs.getString("layout", null)
         try {
+            val tools=HomeLayoutStore(context)
+            tools.save(tools.load().hide("daily60",false))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val home = awaitActivity(MainActivity::class.java); settle()
+                onMain { assertNotNull(home.window.decorView.findViewWithTag<View>("home_tool_daily60")) }
                 tap(home, "settings"); val settings = awaitActivity(SettingsActivity::class.java); settle()
-                val store = HomeLayoutStore(context); val layout = store.load()
-                store.save(layout.copy(hidden=layout.hidden+"map"))
+                tools.save(tools.load().hide("daily60",true))
                 tap(settings, "home"); assertSame(home, awaitActivity(MainActivity::class.java)); settle()
-                onMain { assertNull(home.window.decorView.findViewWithTag<View>("open_campus_map")) }
+                onMain { assertNull(home.window.decorView.findViewWithTag<View>("home_tool_daily60")) }
                 scenario.recreate(); val recreated = awaitActivity(MainActivity::class.java); settle()
                 assertNotSame(home, recreated)
-                onMain { assertNull(recreated.window.decorView.findViewWithTag<View>("open_campus_map")) }
+                onMain { assertNull(recreated.window.decorView.findViewWithTag<View>("home_tool_daily60")) }
             }
         } finally { assertTrue(prefs.edit().putString("layout", previous).commit()) }
         ActivityScenario.launch(ScheduleActivity::class.java).use { scenario ->

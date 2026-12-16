@@ -35,14 +35,14 @@ class ReadingHomeFlowTest {
         val bmp=inst.uiAutomation.takeScreenshot() ?: error("No screenshot")
         File(dir,"$name.png").outputStream().use {assertTrue(bmp.compress(Bitmap.CompressFormat.PNG,100,it))};bmp.recycle()
     }
-    @Test fun compactPoemHeaderReplacesBrandButKeepsExpressFixed() {
+    @Test fun compactPoemHeaderBelowTitleKeepsExpressFixed() {
         ActivityScenario.launch(MainActivity::class.java).use {scenario->
             val phase=InstrumentationRegistry.getArguments().getString("readingPhase")
             if(phase=="before") {capture("home-before")} else {await {nodes().any {it.tag=="home_poem_text" && (it as TextView).text.isNotBlank()}};capture("home-after")}
             scenario.onActivity {activity->
                 val root=activity.window.decorView
                 assertNotNull("Compact poem header",root.findViewWithTag<View>("home_poem"))
-                assertNull(root.findViewWithTag<View>("brand_name"));assertNull(root.findViewWithTag<View>("brand_tagline"))
+                assertEquals("校伴",root.findViewWithTag<TextView>("brand_name").text.toString());assertNull(root.findViewWithTag<View>("brand_tagline"))
                 val quote=root.findViewWithTag<TextView>("home_poem_text")
                 val credit=root.findViewWithTag<TextView>("home_poem_credit")
                 assertEquals(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,14.5f,context.resources.displayMetrics),quote.textSize,.2f)
@@ -64,7 +64,7 @@ class ReadingHomeFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use {scenario->
             await {nodes().any {it.tag=="home_poem_text" && (it as TextView).text.isNotBlank()}}
             val before=label("home_poem_text")
-            tap("home_poem_content");await {nodes().any {it.tag=="poem_next"}}
+            inst.runOnMainSync {assertTrue(tagged("home_poem_content").performLongClick())};await {nodes().any {it.tag=="poem_next"}}
             assertEquals(before,label("poem_sheet_text"));capture("poem-sheet")
             tap("poem_next");await {(tagged("home_poem_text") as TextView).text.toString()!=before}
             val next=label("home_poem_text")
@@ -80,7 +80,7 @@ class ReadingHomeFlowTest {
     @Test fun reopeningSheetDuringInFlightChangeKeepsDisplayedAndCopiedPoemConsistent() {
         ActivityScenario.launch(MainActivity::class.java).use {scenario->
             await {nodes().any {it.tag=="home_poem_text" && (it as TextView).text.isNotBlank()}}
-            tap("home_poem_content");await {nodes().any {it.tag=="poem_next"}}
+            inst.runOnMainSync {assertTrue(tagged("home_poem_content").performLongClick())};await {nodes().any {it.tag=="poem_next"}}
             val before=label("poem_sheet_text")
             val entered=java.util.concurrent.CountDownLatch(1);val release=java.util.concurrent.CountDownLatch(1)
             val worker=MainActivity::class.java.getDeclaredField("homePreviewIo").apply {isAccessible=true}.get(null) as java.util.concurrent.ExecutorService
@@ -90,7 +90,7 @@ class ReadingHomeFlowTest {
                 tap("poem_next")
                 scenario.onActivity {activity->
                     (MainActivity::class.java.getDeclaredField("poemDialog").apply {isAccessible=true}.get(activity) as android.app.Dialog).dismiss()
-                    activity.window.decorView.findViewWithTag<View>("home_poem_content").performClick()
+                    activity.window.decorView.findViewWithTag<View>("home_poem_content").performLongClick()
                 }
                 assertEquals(before,label("poem_sheet_text"));release.countDown()
                 await {(tagged("home_poem_text") as TextView).text.toString()!=before}

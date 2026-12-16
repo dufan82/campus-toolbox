@@ -1,6 +1,8 @@
 package cn.campuslife.assistant.journal
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
@@ -13,7 +15,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.filters.SdkSuppress
 import cn.campuslife.assistant.home.ToolNavigation
-import cn.campuslife.assistant.planner.PlannerActivity
+import cn.campuslife.assistant.reminder.PlannerRescheduleReceiver
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import cn.campuslife.assistant.planner.CountdownItem
+import cn.campuslife.assistant.planner.PlannerRules
+import cn.campuslife.assistant.planner.PlannerState
+import cn.campuslife.assistant.planner.PlannerStore
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,19 +34,63 @@ class SuccessJournalDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext
 
-    @Test fun homeSlotAndLegacyRoutesStaySeparate() {
-        ActivityScenario.launch(cn.campuslife.assistant.home.ToolManagementActivity::class.java).use { scenario ->
-            val monitor = instrumentation.addMonitor("cn.campuslife.assistant.journal.SuccessJournalActivity", null, false)
-            try {
-                scenario.onActivity { ToolNavigation.open(it, "planner") }
-                val journal = requireNotNull(monitor.waitForActivityWithTimeout(5_000))
-                val legacy = instrumentation.addMonitor(PlannerActivity::class.java.name, null, false)
+    @Test fun homeOpensJournalWithoutLegacyRoutesOrChangingOldRecords() {
+        val files = listOf("", ".bak", ".new").map { java.io.File(app.filesDir, "planner-v1.json$it") }
+        val backup = files.associateWith { if (it.isFile) it.readBytes() else null }
+        try {
+            // Legacy state is deliberately nonempty with its reminder flag on.
+            val legacy = PlannerState(countdowns = listOf(CountdownItem(
+                PlannerRules.newId(), "旧记录测试", LocalDate.now().plusDays(3), reminder = true)))
+            val store = PlannerStore(app)
+            store.write(legacy)
+            val before = files.first().readBytes()
+            val pm = app.packageManager
+            assertThrows(PackageManager.NameNotFoundException::class.java) {
+                pm.getActivityInfo(ComponentName(app, "cn.campuslife.assistant.planner.PlannerActivity"), 0)
+            }
+            listOf("PlannerReminderReceiver", "PlannerRescheduleReceiver").forEach { name ->
+                assertFalse(pm.getReceiverInfo(ComponentName(app, "cn.campuslife.assistant.reminder.$name"), 0).exported)
+            }
+            ActivityScenario.launch(cn.campuslife.assistant.home.ToolManagementActivity::class.java).use { scenario ->
+                val monitor = instrumentation.addMonitor(SuccessJournalActivity::class.java.name, null, false)
                 try {
-                    instrumentation.runOnMainSync { click(journal.window.decorView, "旧倒数日") }
-                    val old = requireNotNull(legacy.waitForActivityWithTimeout(5_000))
-                    instrumentation.runOnMainSync { old.finish(); journal.finish() }
-                } finally { instrumentation.removeMonitor(legacy) }
-            } finally { instrumentation.removeMonitor(monitor) }
+                    scenario.onActivity { ToolNavigation.open(it, "planner") }
+                    val journal = requireNotNull(monitor.waitForActivityWithTimeout(5_000))
+                    instrumentation.runOnMainSync {
+                        assertFalse(contains(journal.window.decorView, "旧倒数日"))
+                        assertTrue(contains(journal.window.decorView, "写一件"))
+                        journal.finish()
+                    }
+                } finally { instrumentation.removeMonitor(monitor) }
+            }
+            assertEquals(legacy, store.read())
+            assertArrayEquals(before, files.first().readBytes())
+        } finally {
+            backup.forEach { (file, bytes) -> if (bytes == null) file.delete() else file.writeBytes(bytes) }
+        }
+    }
+
+    @Test fun upgradeKeepsBothNotificationChannels() {
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val legacy = "planner-reminders-v1"
+        val unrelated = "journal-test-unrelated-${UUID.randomUUID()}"
+        val previous = manager.getNotificationChannel(legacy)
+        try {
+            manager.createNotificationChannel(NotificationChannel(legacy, "旧提醒测试", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(unrelated, "其他提醒测试", NotificationManager.IMPORTANCE_DEFAULT))
+            val idle = java.util.concurrent.CountDownLatch(1)
+            cn.campuslife.assistant.planner.PlannerRuntime.execute {
+                val state = PlannerStore(app).read()
+                cn.campuslife.assistant.reminder.ReminderScheduler(app).reconcile(state,state,reset=true)
+                idle.countDown()
+            }
+            assertTrue(idle.await(5,java.util.concurrent.TimeUnit.SECONDS))
+            assertNotNull(manager.getNotificationChannel(legacy))
+            assertNotNull(manager.getNotificationChannel(unrelated))
+        } finally {
+            manager.deleteNotificationChannel(legacy)
+            manager.deleteNotificationChannel(unrelated)
+            previous?.let(manager::createNotificationChannel)
         }
     }
 

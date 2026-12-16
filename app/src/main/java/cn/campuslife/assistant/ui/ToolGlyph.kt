@@ -15,6 +15,19 @@ class ToolGlyph(context: Context,private val kind: String,color: Int) : Drawable
         fun path(vararg points: Float) { val p=Path();p.moveTo(points[0],points[1]);for(i in 2 until points.size step 2)p.lineTo(points[i],points[i+1]);canvas.drawPath(p,paint) }
         fun rect(l: Float,t: Float,r: Float,b: Float)=canvas.drawRoundRect(l,t,r,b,1.5f,1.5f,paint)
         when(kind) {
+            "home_settings" -> {
+                path(9.5f,2.5f,14.5f,2.5f,15.7f,5.1f,17.3f,6f,20.1f,5.8f,22.3f,9.9f,
+                    20.5f,12f,22.3f,14.1f,20.1f,18.2f,17.3f,18f,15.7f,18.9f,14.5f,21.5f,
+                    9.5f,21.5f,8.3f,18.9f,6.7f,18f,3.9f,18.2f,1.7f,14.1f,3.5f,12f,
+                    1.7f,9.9f,3.9f,5.8f,6.7f,6f,8.3f,5.1f,9.5f,2.5f)
+                canvas.drawCircle(12f,12f,3.5f,paint)
+            }
+            "verified" -> {canvas.drawCircle(12f,12f,9f,paint);path(8f,12f,11f,15f,16f,9f)}
+            "sync" -> {
+                val ring=RectF(3.5f,3.5f,20.5f,20.5f)
+                canvas.drawArc(ring,192f,146f,false,paint);path(20f,3f,20f,9f,14f,9f)
+                canvas.drawArc(ring,12f,146f,false,paint);path(4f,21f,4f,15f,10f,15f)
+            }
             "home" -> {path(3f,10f,12f,3f,21f,10f,21f,21f,15f,21f,15f,14f,9f,14f,9f,21f,3f,21f,3f,10f)}
             "user" -> {canvas.drawCircle(12f,7f,4f,paint);val p=Path();p.moveTo(4f,21f);p.lineTo(4f,18f);p.cubicTo(4f,10f,20f,10f,20f,18f);p.lineTo(20f,21f);canvas.drawPath(p,paint)}
             "next" -> path(9f,5f,16f,12f,9f,19f)
